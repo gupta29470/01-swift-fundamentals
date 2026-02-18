@@ -1,0 +1,483 @@
+================================================================================
+                         ACCESS CONTROL IN SWIFT
+================================================================================
+
+TABLE OF CONTENTS
+-----------------
+1. Introduction - Why Access Control?
+2. Access Levels Overview
+3. private
+4. fileprivate
+5. internal (Default)
+6. public
+7. open
+8. Access Level Rules
+9. Practical Patterns
+10. Real-World iOS Examples
+11. Common Mistakes & Gotchas
+12. Interview Questions & Answers
+13. Quick Reference Cheat Sheet
+
+================================================================================
+1. INTRODUCTION - WHY ACCESS CONTROL?
+================================================================================
+
+Access control restricts access to parts of your code from other code.
+This enables:
+
+1. ENCAPSULATION: Hide implementation details
+2. SAFETY: Prevent misuse of internal APIs
+3. CLARITY: Define clear public interfaces
+4. REFACTORING: Change internals without breaking consumers
+5. API DESIGN: Control what's part of your public API
+
+================================================================================
+2. ACCESS LEVELS OVERVIEW
+================================================================================
+
+Swift has five access levels, from most restrictive to least:
+
+    ┌─────────────────┬──────────────────────────────────────────────────────┐
+    │  Access Level   │  Visibility                                          │
+    ├─────────────────┼──────────────────────────────────────────────────────┤
+    │  private        │  Enclosing declaration + same-file extensions        │
+    │  fileprivate    │  Same source file                                    │
+    │  internal       │  Same module (DEFAULT)                               │
+    │  public         │  Other modules (can't subclass/override)             │
+    │  open           │  Other modules (can subclass/override)               │
+    └─────────────────┴──────────────────────────────────────────────────────┘
+
+WHAT IS A MODULE?
+-----------------
+A module is a unit of code distribution:
+- An app
+- A framework
+- A Swift package
+- A unit test target
+
+When you `import SomeModule`, you're importing another module.
+
+================================================================================
+3. private
+================================================================================
+
+Most restrictive. Visible only within the enclosing declaration AND
+extensions in the same file.
+
+    class BankAccount {
+        private var balance: Double = 0  // Only accessible within BankAccount
+        
+        func deposit(_ amount: Double) {
+            balance += amount  // ✅ Same declaration
+        }
+    }
+    
+    // Same file extension CAN access private members (Swift 4+)
+    extension BankAccount {
+        func checkBalance() -> Double {
+            return balance  // ✅ Works in same-file extension
+        }
+    }
+
+OUTSIDE THE TYPE:
+-----------------
+    let account = BankAccount()
+    account.deposit(100)
+    // account.balance  // ❌ Error: 'balance' is private
+
+================================================================================
+4. fileprivate
+================================================================================
+
+Visible within the same source file. Useful when multiple types in the
+same file need to share implementation details.
+
+    // File: AccountHelpers.swift
+    
+    fileprivate class InternalHelper {
+        func format(_ amount: Double) -> String {
+            return "$\(amount)"
+        }
+    }
+    
+    class BankAccount {
+        private var balance: Double = 0
+        fileprivate var helper = InternalHelper()  // Same file can access
+        
+        func getFormattedBalance() -> String {
+            return helper.format(balance)
+        }
+    }
+    
+    // Another type in SAME FILE
+    class AccountView {
+        func display(_ account: BankAccount) {
+            print(account.helper.format(100))  // ✅ Same file
+        }
+    }
+
+DIFFERENT FILE:
+---------------
+    // File: OtherFile.swift
+    let account = BankAccount()
+    // account.helper  // ❌ Error: 'helper' is fileprivate
+
+================================================================================
+5. internal (DEFAULT)
+================================================================================
+
+Visible anywhere in the same module. This is the DEFAULT access level
+if you don't specify one.
+
+    // No access modifier = internal
+    class UserManager {
+        var users: [User] = []  // internal
+        
+        func addUser(_ user: User) {  // internal
+            users.append(user)
+        }
+    }
+
+SAME MODULE ACCESS:
+-------------------
+    // Any file in same app/framework
+    let manager = UserManager()
+    manager.addUser(User())
+    print(manager.users.count)  // All accessible
+
+DIFFERENT MODULE:
+-----------------
+    // In a consuming app that imports your framework
+    import MyFramework
+    // UserManager()  // ❌ Not visible if internal
+
+================================================================================
+6. public
+================================================================================
+
+Visible in other modules that import yours. BUT:
+- Classes CANNOT be subclassed outside the module
+- Methods CANNOT be overridden outside the module
+
+    // In a framework
+    public class NetworkClient {
+        public var baseURL: String
+        
+        public init(baseURL: String) {
+            self.baseURL = baseURL
+        }
+        
+        public func fetch() -> Data? {
+            // Implementation
+            return nil
+        }
+    }
+
+CONSUMING MODULE:
+-----------------
+    import MyFramework
+    
+    let client = NetworkClient(baseURL: "https://api.example.com")
+    client.fetch()
+    
+    // ❌ Cannot subclass - public doesn't allow this
+    // class MyClient: NetworkClient { }
+
+================================================================================
+7. open
+================================================================================
+
+Most permissive. Like public, but allows subclassing and overriding
+in other modules.
+
+    // In a framework
+    open class BaseViewController: UIViewController {
+        open func configure() {
+            // Default implementation
+        }
+        
+        public func doNotOverride() {
+            // Can't override this in other modules
+        }
+    }
+
+CONSUMING MODULE:
+-----------------
+    import MyFramework
+    
+    class CustomViewController: BaseViewController {  // ✅ Can subclass
+        override func configure() {  // ✅ Can override open methods
+            super.configure()
+            // Custom implementation
+        }
+        
+        // override func doNotOverride()  // ❌ Can't override public method
+    }
+
+================================================================================
+8. ACCESS LEVEL RULES
+================================================================================
+
+RULE 1: Entities can't be defined in terms of less accessible entities
+-----------------------------------------------------------------------
+    private class SecretClass { }
+    
+    // ❌ Error: Property can't be more accessible than its type
+    public var secret: SecretClass?
+
+RULE 2: Variable/Function access must match parameter/return types
+------------------------------------------------------------------
+    internal struct User { }
+    
+    // ❌ Error: Can't be public if User is internal
+    public func getUser() -> User { }
+
+RULE 3: Subclass can't be more accessible than superclass
+---------------------------------------------------------
+    internal class Parent { }
+    
+    // ❌ Error: Can't be public if Parent is internal
+    public class Child: Parent { }
+
+RULE 4: Override can't be more restrictive than original
+--------------------------------------------------------
+    open class Base {
+        open func method() { }
+    }
+    
+    class Child: Base {
+        // ✅ Can make it public (less restrictive than open for overriding)
+        override public func method() { }
+        
+        // ✅ Can keep same level
+        override func method() { }
+        
+        // ❌ Can't make it private
+        // override private func method() { }
+    }
+
+================================================================================
+9. PRACTICAL PATTERNS
+================================================================================
+
+PATTERN 1: Public Getter, Private Setter
+----------------------------------------
+    public struct Counter {
+        public private(set) var count = 0  // Read: public, Write: private
+        
+        public mutating func increment() {
+            count += 1
+        }
+    }
+    
+    var counter = Counter()
+    print(counter.count)  // ✅ Can read
+    // counter.count = 10  // ❌ Can't write
+
+PATTERN 2: Hide Implementation, Expose Protocol
+------------------------------------------------
+    public protocol DataStore {
+        func save(_ data: Data)
+        func load() -> Data?
+    }
+    
+    // Implementation is internal - consumers only see protocol
+    internal class FileDataStore: DataStore {
+        func save(_ data: Data) { }
+        func load() -> Data? { nil }
+    }
+    
+    public func createDataStore() -> DataStore {
+        return FileDataStore()
+    }
+
+PATTERN 3: final to Prevent Subclassing
+---------------------------------------
+    public final class SecureManager {
+        // Can't be subclassed, even if you wanted open
+    }
+
+================================================================================
+10. REAL-WORLD iOS EXAMPLES
+================================================================================
+
+EXAMPLE 1: NETWORKING LAYER
+---------------------------
+    // Public API
+    public class APIClient {
+        public static let shared = APIClient()
+        
+        public func fetchUsers() async throws -> [User] {
+            let data = try await performRequest(endpoint: .users)
+            return try decode(data)
+        }
+        
+        // Private implementation
+        private func performRequest(endpoint: Endpoint) async throws -> Data {
+            // Implementation hidden
+        }
+        
+        private func decode<T: Decodable>(_ data: Data) throws -> T {
+            // Implementation hidden
+        }
+    }
+
+EXAMPLE 2: VIEW MODEL
+---------------------
+    class UserProfileViewModel: ObservableObject {
+        // Public read, private write
+        @Published private(set) var user: User?
+        @Published private(set) var isLoading = false
+        @Published private(set) var error: Error?
+        
+        // Public actions
+        func loadProfile(id: String) async {
+            isLoading = true
+            defer { isLoading = false }
+            
+            do {
+                user = try await fetchUser(id: id)
+            } catch {
+                self.error = error
+            }
+        }
+        
+        // Private helpers
+        private func fetchUser(id: String) async throws -> User {
+            // Implementation
+        }
+    }
+
+EXAMPLE 3: FRAMEWORK DESIGN
+---------------------------
+    // Public interface
+    open class BaseRouter {
+        open func navigate(to route: Route) {
+            // Override in consuming apps
+        }
+    }
+    
+    public struct Route {
+        public let path: String
+        public let parameters: [String: Any]
+        
+        public init(path: String, parameters: [String: Any] = [:]) {
+            self.path = path
+            self.parameters = parameters
+        }
+    }
+    
+    // Internal implementation details
+    internal class RouteParser {
+        func parse(_ url: URL) -> Route? {
+            // Consumers don't need to know about this
+        }
+    }
+
+================================================================================
+11. COMMON MISTAKES & GOTCHAS
+================================================================================
+
+MISTAKE 1: Everything public
+----------------------------
+    // ❌ Bad - exposes implementation
+    public var internalCache: [String: Data] = [:]
+    
+    // ✅ Good - hide implementation
+    private var cache: [String: Data] = [:]
+    public func getCached(_ key: String) -> Data? { cache[key] }
+
+MISTAKE 2: Forgetting private(set)
+----------------------------------
+    // ❌ Anyone can set this
+    public var isLoggedIn: Bool = false
+    
+    // ✅ Only internal code can set
+    public private(set) var isLoggedIn: Bool = false
+
+MISTAKE 3: Using open when public is enough
+-------------------------------------------
+    // ❌ Do you really want subclassing?
+    open class Utilities { }
+    
+    // ✅ If not, use public or final
+    public final class Utilities { }
+
+================================================================================
+12. INTERVIEW QUESTIONS & ANSWERS
+================================================================================
+
+Q1: What are the five access levels in Swift?
+---------------------------------------------
+A: From most to least restrictive:
+- private: Same declaration + same-file extensions
+- fileprivate: Same source file
+- internal: Same module (default)
+- public: Other modules, can't subclass/override
+- open: Other modules, can subclass/override
+
+Q2: What's the difference between public and open?
+--------------------------------------------------
+A: Both allow access from other modules, but:
+- public: Classes can't be subclassed, methods can't be overridden
+- open: Classes CAN be subclassed, methods CAN be overridden
+Use open only when you explicitly want to allow inheritance.
+
+Q3: What is private(set)?
+-------------------------
+A: private(set) makes a property publicly readable but privately writable.
+The getter uses the declared access level (e.g., public), but the setter
+uses private. Example: public private(set) var count = 0
+
+Q4: What's the default access level?
+------------------------------------
+A: internal is the default. This means accessible anywhere within the
+same module but not from other modules.
+
+Q5: Can a public class have internal members?
+---------------------------------------------
+A: Yes. Members default to internal. If you want them visible outside
+the module, you must mark them public or open explicitly.
+
+================================================================================
+13. QUICK REFERENCE CHEAT SHEET
+================================================================================
+
+ACCESS LEVELS (Restrictive → Permissive):
+    private < fileprivate < internal < public < open
+
+DEFAULT:
+    internal (no modifier needed)
+
+SYNTAX:
+    private var x: Int
+    fileprivate func helper()
+    internal class Manager  // Same as just 'class Manager'
+    public struct Config
+    open class BaseView
+
+GETTER/SETTER ACCESS:
+    public private(set) var count = 0
+    public internal(set) var name: String
+
+COMMON PATTERNS:
+    // Singleton
+    public class Manager {
+        public static let shared = Manager()
+        private init() { }
+    }
+    
+    // Protocol-based API
+    public protocol Service { }
+    internal class ServiceImpl: Service { }
+    public func createService() -> Service { ServiceImpl() }
+
+RULES:
+    - Can't expose private types in public API
+    - Subclass can't be more accessible than superclass
+    - Override can't be more restrictive than original
+
+================================================================================
+                              END OF THEORY
+================================================================================
+

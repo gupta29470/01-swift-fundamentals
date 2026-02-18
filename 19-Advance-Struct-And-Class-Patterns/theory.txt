@@ -1,0 +1,598 @@
+================================================================================
+                    ADVANCED STRUCT AND CLASS PATTERNS
+================================================================================
+
+TABLE OF CONTENTS
+-----------------
+1. Introduction - Beyond the Basics
+2. Initializer Patterns
+3. Failable Initializers
+4. Deinitializers
+5. Computed Properties vs Methods
+6. Lazy Properties
+7. Property Observers
+8. Type Properties and Methods
+9. Singleton Pattern
+10. Real-World iOS Examples
+11. Common Mistakes & Gotchas
+12. Interview Questions & Answers
+13. Quick Reference Cheat Sheet
+
+================================================================================
+1. INTRODUCTION - BEYOND THE BASICS
+================================================================================
+
+This section covers advanced patterns for structs and classes:
+- Complex initialization patterns
+- Lazy evaluation
+- Property observation
+- Type-level properties and methods
+- Common design patterns
+
+================================================================================
+2. INITIALIZER PATTERNS
+================================================================================
+
+MEMBERWISE INITIALIZER (Structs):
+---------------------------------
+    struct Point {
+        var x: Double
+        var y: Double
+        // Auto-generated: init(x: Double, y: Double)
+    }
+    
+    let point = Point(x: 5, y: 10)
+
+MEMBERWISE WITH DEFAULT VALUES:
+-------------------------------
+    struct Rectangle {
+        var width: Double = 100
+        var height: Double = 100
+    }
+    
+    // Multiple init options
+    let rect1 = Rectangle()  // 100x100
+    let rect2 = Rectangle(width: 50)  // 50x100
+    let rect3 = Rectangle(width: 50, height: 75)
+
+PRESERVING MEMBERWISE (Extension):
+----------------------------------
+    struct Person {
+        var name: String
+        var age: Int
+    }
+    
+    extension Person {
+        init(name: String) {
+            self.name = name
+            self.age = 0  // Default age
+        }
+    }
+    
+    // Both work!
+    let p1 = Person(name: "Alice", age: 30)  // Memberwise
+    let p2 = Person(name: "Bob")              // Custom
+
+DESIGNATED VS CONVENIENCE (Classes):
+------------------------------------
+    class Vehicle {
+        var wheels: Int
+        var color: String
+        
+        // Designated initializer - full initialization
+        init(wheels: Int, color: String) {
+            self.wheels = wheels
+            self.color = color
+        }
+        
+        // Convenience initializer - delegates to designated
+        convenience init(wheels: Int) {
+            self.init(wheels: wheels, color: "Black")
+        }
+    }
+
+INITIALIZATION RULES (Classes):
+-------------------------------
+1. Designated init must initialize all non-optional stored properties
+2. Designated init must call superclass designated init
+3. Convenience init must call another init in same class
+4. Convenience init must ultimately call designated init
+
+REQUIRED INITIALIZERS:
+----------------------
+    class BaseView {
+        required init() {
+            // Subclasses must implement this
+        }
+    }
+    
+    class CustomView: BaseView {
+        required init() {
+            super.init()
+        }
+    }
+
+================================================================================
+3. FAILABLE INITIALIZERS
+================================================================================
+
+Return nil when initialization fails.
+
+STRUCT FAILABLE:
+----------------
+    struct Temperature {
+        var celsius: Double
+        
+        init?(celsius: Double) {
+            guard celsius >= -273.15 else {
+                return nil  // Below absolute zero
+            }
+            self.celsius = celsius
+        }
+    }
+    
+    let valid = Temperature(celsius: 25)    // Optional(Temperature)
+    let invalid = Temperature(celsius: -300) // nil
+
+ENUM FAILABLE:
+--------------
+    enum Grade {
+        case A, B, C, D, F
+        
+        init?(score: Int) {
+            switch score {
+            case 90...100: self = .A
+            case 80..<90: self = .B
+            case 70..<80: self = .C
+            case 60..<70: self = .D
+            case 0..<60: self = .F
+            default: return nil
+            }
+        }
+    }
+    
+    let grade = Grade(score: 85)  // Optional(Grade.B)
+
+IMPLICITLY UNWRAPPED FAILABLE (init!):
+--------------------------------------
+    class Document {
+        var name: String
+        
+        init!(name: String) {
+            guard !name.isEmpty else { return nil }
+            self.name = name
+        }
+    }
+
+================================================================================
+4. DEINITIALIZERS
+================================================================================
+
+Classes only. Called before instance is deallocated.
+
+    class FileHandle {
+        let filename: String
+        private var handle: Int32?
+        
+        init(filename: String) {
+            self.filename = filename
+            // Open file
+            handle = open(filename)
+        }
+        
+        deinit {
+            // Cleanup - guaranteed to run
+            if let handle = handle {
+                close(handle)
+            }
+            print("Closed file: \(filename)")
+        }
+    }
+
+USE CASES:
+----------
+- Close file handles
+- Cancel network requests
+- Remove notification observers
+- Release external resources
+- Logging/debugging
+
+================================================================================
+5. COMPUTED PROPERTIES VS METHODS
+================================================================================
+
+WHEN TO USE COMPUTED PROPERTY:
+------------------------------
+- No parameters needed
+- O(1) or trivially fast
+- Represents a characteristic of the type
+- Pure (no side effects)
+
+    struct Circle {
+        var radius: Double
+        
+        var area: Double {
+            .pi * radius * radius
+        }
+        
+        var circumference: Double {
+            2 * .pi * radius
+        }
+    }
+
+WHEN TO USE METHOD:
+-------------------
+- Needs parameters
+- Expensive computation
+- Has side effects
+- Represents an action
+
+    struct Circle {
+        var radius: Double
+        
+        func scaled(by factor: Double) -> Circle {
+            Circle(radius: radius * factor)
+        }
+        
+        func contains(_ point: Point) -> Bool {
+            // Computation with parameter
+        }
+    }
+
+================================================================================
+6. LAZY PROPERTIES
+================================================================================
+
+Computed only when first accessed. Useful for expensive operations.
+
+    struct DataProcessor {
+        var rawData: [Int]
+        
+        lazy var expensiveResult: [Int] = {
+            print("Computing expensive result...")
+            return rawData.map { $0 * $0 }.sorted()
+        }()
+    }
+    
+    var processor = DataProcessor(rawData: [5, 2, 8, 1])
+    // "Computing expensive result..." NOT printed yet
+    
+    print(processor.expensiveResult)  // NOW it computes
+    print(processor.expensiveResult)  // Uses cached value
+
+REQUIREMENTS:
+-------------
+- Must be `var` (value isn't known until first access)
+- Can only be used on stored properties
+- Not thread-safe by default
+
+LAZY FOR DEPENDENCIES:
+----------------------
+    class ViewModel {
+        let apiClient: APIClient
+        
+        lazy var dataLoader: DataLoader = {
+            DataLoader(client: apiClient)  // Can access self
+        }()
+        
+        init(apiClient: APIClient) {
+            self.apiClient = apiClient
+        }
+    }
+
+================================================================================
+7. PROPERTY OBSERVERS
+================================================================================
+
+React to property value changes with willSet and didSet.
+
+    class StepCounter {
+        var totalSteps: Int = 0 {
+            willSet {
+                print("About to set to \(newValue)")
+            }
+            didSet {
+                if totalSteps > oldValue {
+                    print("Added \(totalSteps - oldValue) steps")
+                }
+            }
+        }
+    }
+    
+    let counter = StepCounter()
+    counter.totalSteps = 100
+    // "About to set to 100"
+    // "Added 100 steps"
+    counter.totalSteps = 150
+    // "About to set to 150"
+    // "Added 50 steps"
+
+NOT CALLED IN INIT:
+-------------------
+    class Example {
+        var value: Int = 0 {
+            didSet { print("Changed!") }
+        }
+        
+        init() {
+            value = 10  // didSet NOT called
+        }
+    }
+
+VALIDATION PATTERN:
+-------------------
+    class Volume {
+        var level: Int = 50 {
+            didSet {
+                if level < 0 { level = 0 }
+                if level > 100 { level = 100 }
+            }
+        }
+    }
+
+================================================================================
+8. TYPE PROPERTIES AND METHODS
+================================================================================
+
+Belong to the type, not instances. Use `static` for structs/enums,
+`static` or `class` for classes.
+
+TYPE PROPERTIES:
+----------------
+    struct AppConfig {
+        static let appName = "MyApp"
+        static let version = "1.0.0"
+        static var isDebug = false
+    }
+    
+    print(AppConfig.appName)  // Access on type
+
+COMPUTED TYPE PROPERTIES:
+-------------------------
+    struct TemperatureConverter {
+        static var boilingPointCelsius: Double { 100.0 }
+        static var freezingPointCelsius: Double { 0.0 }
+    }
+
+TYPE METHODS:
+-------------
+    struct Math {
+        static func square(_ x: Double) -> Double {
+            x * x
+        }
+        
+        static func cube(_ x: Double) -> Double {
+            x * x * x
+        }
+    }
+    
+    Math.square(5)  // 25
+
+CLASS VS STATIC (Classes):
+--------------------------
+    class Parent {
+        static func staticMethod() {
+            print("Static - can't override")
+        }
+        
+        class func classMethod() {
+            print("Class - can override")
+        }
+    }
+    
+    class Child: Parent {
+        // override static func staticMethod() { }  // ❌ Can't override
+        
+        override class func classMethod() {  // ✅ Can override
+            print("Child implementation")
+        }
+    }
+
+================================================================================
+9. SINGLETON PATTERN
+================================================================================
+
+One shared instance for the entire app.
+
+BASIC SINGLETON:
+----------------
+    class NetworkManager {
+        static let shared = NetworkManager()
+        
+        private init() { }  // Private prevents other instances
+        
+        var cache: [String: Data] = [:]
+        
+        func fetch(url: URL) async throws -> Data {
+            // Implementation
+        }
+    }
+    
+    // Usage
+    await NetworkManager.shared.fetch(url: someURL)
+
+THREAD-SAFE BY DEFAULT:
+-----------------------
+Swift's static let is lazily initialized and thread-safe.
+
+WHEN TO USE:
+------------
+✅ Shared resources (network, database, analytics)
+✅ Global configuration
+✅ Logging services
+
+WHEN TO AVOID:
+--------------
+❌ When you need testability (hard to mock)
+❌ When state should be scoped
+❌ When dependency injection is better
+
+================================================================================
+10. REAL-WORLD iOS EXAMPLES
+================================================================================
+
+EXAMPLE 1: NETWORK LAYER
+------------------------
+    class APIClient {
+        static let shared = APIClient()
+        private init() {}
+        
+        lazy var urlSession: URLSession = {
+            let config = URLSessionConfiguration.default
+            config.timeoutIntervalForRequest = 30
+            return URLSession(configuration: config)
+        }()
+        
+        func fetch<T: Decodable>(from url: URL) async throws -> T {
+            let (data, _) = try await urlSession.data(from: url)
+            return try JSONDecoder().decode(T.self, from: data)
+        }
+    }
+
+EXAMPLE 2: SETTINGS
+-------------------
+    class AppSettings {
+        static let shared = AppSettings()
+        private init() {}
+        
+        var isDarkMode: Bool = false {
+            didSet {
+                UserDefaults.standard.set(isDarkMode, forKey: "isDarkMode")
+                NotificationCenter.default.post(name: .themeChanged, object: nil)
+            }
+        }
+        
+        init() {
+            isDarkMode = UserDefaults.standard.bool(forKey: "isDarkMode")
+        }
+    }
+
+EXAMPLE 3: MODEL WITH VALIDATION
+--------------------------------
+    struct Product {
+        let id: String
+        var name: String {
+            didSet { name = name.trimmingCharacters(in: .whitespaces) }
+        }
+        var price: Decimal {
+            didSet { if price < 0 { price = 0 } }
+        }
+        
+        var formattedPrice: String {
+            let formatter = NumberFormatter()
+            formatter.numberStyle = .currency
+            return formatter.string(from: price as NSNumber) ?? "$0.00"
+        }
+    }
+
+================================================================================
+11. COMMON MISTAKES & GOTCHAS
+================================================================================
+
+MISTAKE 1: Observers not called in init
+---------------------------------------
+    class Counter {
+        var count = 0 {
+            didSet { print("Changed!") }
+        }
+        init(count: Int) {
+            self.count = count  // didSet NOT called!
+        }
+    }
+
+MISTAKE 2: Lazy with value types
+--------------------------------
+    struct Container {
+        lazy var computed = expensiveOp()  // Must be var
+        
+        mutating func access() {
+            _ = computed  // Container must be var
+        }
+    }
+    
+    let c = Container()
+    // c.access()  // ❌ Error: can't call mutating on let
+
+MISTAKE 3: Static not thread-safe for mutable state
+---------------------------------------------------
+    struct Cache {
+        static var data: [String: Any] = [:]  // ❌ Not thread-safe
+    }
+    
+    // ✅ Use actor instead
+    actor Cache {
+        var data: [String: Any] = [:]
+    }
+
+================================================================================
+12. INTERVIEW QUESTIONS & ANSWERS
+================================================================================
+
+Q1: What's the difference between designated and convenience initializers?
+--------------------------------------------------------------------------
+A: Designated initializers fully initialize all properties and call super.
+Convenience initializers delegate to another initializer (ultimately a
+designated one) and provide alternate initialization patterns.
+
+Q2: When are property observers NOT called?
+-------------------------------------------
+A: Property observers (willSet/didSet) are NOT called during initialization.
+They're only called when the property is set after initialization completes.
+
+Q3: What is a lazy property and when would you use one?
+-------------------------------------------------------
+A: A lazy property is computed only when first accessed. Use it for:
+- Expensive computations that might not be needed
+- Properties that depend on other instance properties
+- Breaking dependency cycles
+
+Q4: What's the difference between static and class methods?
+-----------------------------------------------------------
+A: Both are type-level methods, but:
+- static: Can't be overridden in subclasses
+- class: Can be overridden in subclasses
+Only classes can use `class` keyword; structs/enums use `static`.
+
+Q5: What's a failable initializer?
+----------------------------------
+A: A failable initializer (init?) can return nil if initialization fails.
+Useful when initialization depends on validation that might fail.
+
+================================================================================
+13. QUICK REFERENCE CHEAT SHEET
+================================================================================
+
+INITIALIZERS:
+    init(param: Type) { }                    // Designated
+    convenience init() { self.init(...) }    // Convenience
+    required init() { }                       // Required
+    init?(param: Type) { return nil }        // Failable
+
+DEINIT:
+    deinit { cleanup() }                     // Classes only
+
+LAZY:
+    lazy var expensive: Type = { compute() }()
+
+OBSERVERS:
+    var prop: Type {
+        willSet { print(newValue) }
+        didSet { print(oldValue) }
+    }
+
+TYPE LEVEL:
+    static let constant = value
+    static var variable = value
+    static func method() { }
+    class func overridable() { }             // Classes only
+
+SINGLETON:
+    class Manager {
+        static let shared = Manager()
+        private init() { }
+    }
+
+================================================================================
+                              END OF THEORY
+================================================================================
+

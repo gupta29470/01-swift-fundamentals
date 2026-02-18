@@ -1,0 +1,563 @@
+================================================================================
+                         EXTENSIONS IN SWIFT
+================================================================================
+
+TABLE OF CONTENTS
+-----------------
+1. Introduction - What Are Extensions?
+2. Adding Computed Properties
+3. Adding Methods
+4. Adding Initializers
+5. Adding Protocol Conformance
+6. Constrained Extensions
+7. Extending Protocols (Protocol-Oriented Programming)
+8. Extending Standard Library Types
+9. Real-World iOS Examples
+10. Common Mistakes & Gotchas
+11. Interview Questions & Answers
+12. Quick Reference Cheat Sheet
+
+================================================================================
+1. INTRODUCTION - WHAT ARE EXTENSIONS?
+================================================================================
+
+Extensions add new functionality to existing types - even types you don't
+own (like String, Int, or UIViewController).
+
+WHAT EXTENSIONS CAN ADD:
+------------------------
+✅ Computed properties
+✅ Methods (instance and type)
+✅ Initializers (convenience only for classes)
+✅ Subscripts
+✅ Nested types
+✅ Protocol conformance
+
+WHAT EXTENSIONS CANNOT ADD:
+---------------------------
+❌ Stored properties
+❌ Property observers to existing properties
+❌ Designated initializers for classes
+❌ Override existing functionality
+
+SYNTAX:
+-------
+    extension TypeName {
+        // New functionality
+    }
+
+================================================================================
+2. ADDING COMPUTED PROPERTIES
+================================================================================
+
+Extensions can add computed properties but NOT stored properties.
+
+    extension String {
+        var isValidEmail: Bool {
+            let pattern = #"^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$"#
+            return range(of: pattern, options: .regularExpression) != nil
+        }
+        
+        var wordCount: Int {
+            split(separator: " ").count
+        }
+        
+        var reversed: String {
+            String(self.reversed())
+        }
+    }
+    
+    // Usage
+    "hello@example.com".isValidEmail  // true
+    "Hello world".wordCount           // 2
+    "Swift".reversed                  // "tfiwS"
+
+WITH SETTER:
+------------
+    extension Int {
+        var doubled: Int {
+            get { self * 2 }
+            set { self = newValue / 2 }
+        }
+    }
+
+================================================================================
+3. ADDING METHODS
+================================================================================
+
+Add instance methods and type methods.
+
+INSTANCE METHODS:
+-----------------
+    extension String {
+        func truncated(to length: Int, trailing: String = "...") -> String {
+            if count > length {
+                return String(prefix(length)) + trailing
+            }
+            return self
+        }
+        
+        func padded(to length: Int, with character: Character = " ") -> String {
+            let padding = String(repeating: character, count: max(0, length - count))
+            return self + padding
+        }
+    }
+    
+    "Hello, World!".truncated(to: 5)  // "Hello..."
+    "Hi".padded(to: 10)               // "Hi        "
+
+MUTATING METHODS (Value Types):
+-------------------------------
+    extension String {
+        mutating func capitalizeFirstLetter() {
+            self = prefix(1).uppercased() + dropFirst()
+        }
+    }
+    
+    var greeting = "hello"
+    greeting.capitalizeFirstLetter()  // "Hello"
+
+TYPE METHODS:
+-------------
+    extension Int {
+        static func random(in range: ClosedRange<Int>) -> Int {
+            Int.random(in: range)
+        }
+    }
+
+================================================================================
+4. ADDING INITIALIZERS
+================================================================================
+
+Add convenience initializers to types.
+
+FOR STRUCTS:
+------------
+    struct Color {
+        var red: Double
+        var green: Double
+        var blue: Double
+    }
+    
+    extension Color {
+        init(hex: String) {
+            // Parse hex string
+            self.red = 0
+            self.green = 0
+            self.blue = 0
+        }
+        
+        init(gray: Double) {
+            self.red = gray
+            self.green = gray
+            self.blue = gray
+        }
+    }
+
+FOR CLASSES (Convenience Only):
+-------------------------------
+    extension UIColor {
+        convenience init(hex: Int) {
+            let red = CGFloat((hex >> 16) & 0xFF) / 255.0
+            let green = CGFloat((hex >> 8) & 0xFF) / 255.0
+            let blue = CGFloat(hex & 0xFF) / 255.0
+            self.init(red: red, green: green, blue: blue, alpha: 1.0)
+        }
+    }
+    
+    let color = UIColor(hex: 0xFF5733)
+
+PRESERVING MEMBERWISE INITIALIZER:
+----------------------------------
+When you add a custom init in an extension, you keep the auto-generated
+memberwise initializer:
+
+    struct Person {
+        var name: String
+        var age: Int
+    }
+    
+    extension Person {
+        init(name: String) {
+            self.name = name
+            self.age = 0
+        }
+    }
+    
+    // Both work!
+    let person1 = Person(name: "Aakash", age: 26)  // Memberwise
+    let person2 = Person(name: "Aakash")           // Custom
+
+================================================================================
+5. ADDING PROTOCOL CONFORMANCE
+================================================================================
+
+Extensions can make existing types conform to protocols.
+
+    extension Int: CustomStringConvertible {
+        public var description: String {
+            "Number: \(self)"
+        }
+    }
+    
+    print(42)  // "Number: 42"
+
+ORGANIZING CONFORMANCE:
+-----------------------
+A common pattern is to organize protocol conformance in extensions:
+
+    struct User {
+        var id: String
+        var name: String
+        var email: String
+    }
+    
+    // MARK: - Equatable
+    extension User: Equatable {
+        static func == (lhs: User, rhs: User) -> Bool {
+            lhs.id == rhs.id
+        }
+    }
+    
+    // MARK: - Hashable
+    extension User: Hashable {
+        func hash(into hasher: inout Hasher) {
+            hasher.combine(id)
+        }
+    }
+    
+    // MARK: - CustomStringConvertible
+    extension User: CustomStringConvertible {
+        var description: String {
+            "\(name) (\(email))"
+        }
+    }
+
+================================================================================
+6. CONSTRAINED EXTENSIONS
+================================================================================
+
+Add functionality only when certain conditions are met using 'where'.
+
+ON COLLECTIONS:
+---------------
+    extension Array where Element: Numeric {
+        var sum: Element {
+            reduce(0, +)
+        }
+        
+        var average: Double {
+            guard !isEmpty else { return 0 }
+            return Double(sum as! Int) / Double(count)
+        }
+    }
+    
+    [1, 2, 3, 4, 5].sum      // 15
+    // ["a", "b"].sum        // ❌ Error: String doesn't conform to Numeric
+
+ON OPTIONAL:
+------------
+    extension Optional where Wrapped == String {
+        var orEmpty: String {
+            self ?? ""
+        }
+        
+        var isNilOrEmpty: Bool {
+            switch self {
+            case .none: return true
+            case .some(let value): return value.isEmpty
+            }
+        }
+    }
+    
+    let name: String? = nil
+    print(name.orEmpty)       // ""
+    print(name.isNilOrEmpty)  // true
+
+ON COLLECTIONS OF OPTIONALS:
+----------------------------
+    extension Collection where Element: OptionalProtocol {
+        var compacted: [Element.Wrapped] {
+            compactMap { $0.optional }
+        }
+    }
+
+================================================================================
+7. EXTENDING PROTOCOLS (Protocol-Oriented Programming)
+================================================================================
+
+This is one of Swift's most powerful features. Add default implementations
+to protocols that all conforming types automatically receive.
+
+DEFAULT IMPLEMENTATIONS:
+------------------------
+    protocol Describable {
+        var description: String { get }
+    }
+    
+    extension Describable {
+        var description: String {
+            String(describing: self)
+        }
+        
+        func printDescription() {
+            print(description)
+        }
+    }
+    
+    // Conforming types get description and printDescription for free!
+    struct Car: Describable {
+        var model: String
+    }
+    
+    Car(model: "Tesla").printDescription()
+
+CONSTRAINED PROTOCOL EXTENSIONS:
+--------------------------------
+    extension Collection where Element: Comparable {
+        func isSorted() -> Bool {
+            guard count > 1 else { return true }
+            return zip(self, dropFirst()).allSatisfy { $0 <= $1 }
+        }
+    }
+    
+    [1, 2, 3, 4, 5].isSorted()  // true
+    [3, 1, 2].isSorted()        // false
+
+================================================================================
+8. EXTENDING STANDARD LIBRARY TYPES
+================================================================================
+
+EXTENDING DATE:
+---------------
+    extension Date {
+        var isToday: Bool {
+            Calendar.current.isDateInToday(self)
+        }
+        
+        var isWeekend: Bool {
+            Calendar.current.isDateInWeekend(self)
+        }
+        
+        func formatted(as format: String) -> String {
+            let formatter = DateFormatter()
+            formatter.dateFormat = format
+            return formatter.string(from: self)
+        }
+    }
+    
+    Date().isToday                        // true
+    Date().formatted(as: "yyyy-MM-dd")    // "2024-01-15"
+
+EXTENDING INT:
+--------------
+    extension Int {
+        var isEven: Bool { self % 2 == 0 }
+        var isOdd: Bool { !isEven }
+        
+        func times(_ action: () -> Void) {
+            for _ in 0..<self {
+                action()
+            }
+        }
+    }
+    
+    5.times { print("Hello") }  // Prints "Hello" 5 times
+
+EXTENDING DOUBLE:
+-----------------
+    extension Double {
+        var asPrice: String {
+            String(format: "$%.2f", self)
+        }
+        
+        var asPercentage: String {
+            String(format: "%.1f%%", self * 100)
+        }
+    }
+    
+    19.99.asPrice       // "$19.99"
+    0.156.asPercentage  // "15.6%"
+
+SAFE ARRAY ACCESS:
+------------------
+    extension Collection {
+        subscript(safe index: Index) -> Element? {
+            indices.contains(index) ? self[index] : nil
+        }
+    }
+    
+    let array = [1, 2, 3]
+    array[safe: 1]   // Optional(2)
+    array[safe: 10]  // nil (not crash!)
+
+================================================================================
+9. REAL-WORLD iOS EXAMPLES
+================================================================================
+
+EXAMPLE 1: UIView EXTENSIONS
+----------------------------
+    extension UIView {
+        func addShadow(radius: CGFloat = 5, opacity: Float = 0.3) {
+            layer.shadowRadius = radius
+            layer.shadowOpacity = opacity
+            layer.shadowOffset = .zero
+            layer.shadowColor = UIColor.black.cgColor
+        }
+        
+        func roundCorners(radius: CGFloat = 10) {
+            layer.cornerRadius = radius
+            layer.masksToBounds = true
+        }
+        
+        func fadeIn(duration: TimeInterval = 0.3) {
+            UIView.animate(withDuration: duration) {
+                self.alpha = 1
+            }
+        }
+    }
+
+EXAMPLE 2: CODABLE EXTENSIONS
+-----------------------------
+    extension Encodable {
+        func asJSON() throws -> Data {
+            try JSONEncoder().encode(self)
+        }
+        
+        func asDictionary() throws -> [String: Any] {
+            let data = try asJSON()
+            let dict = try JSONSerialization.jsonObject(with: data)
+            return dict as? [String: Any] ?? [:]
+        }
+    }
+
+EXAMPLE 3: NOTIFICATION EXTENSIONS
+----------------------------------
+    extension Notification.Name {
+        static let userDidLogin = Notification.Name("userDidLogin")
+        static let userDidLogout = Notification.Name("userDidLogout")
+        static let themeDidChange = Notification.Name("themeDidChange")
+    }
+    
+    // Usage
+    NotificationCenter.default.post(name: .userDidLogin, object: nil)
+
+================================================================================
+10. COMMON MISTAKES & GOTCHAS
+================================================================================
+
+MISTAKE 1: Trying to add stored properties
+------------------------------------------
+    extension String {
+        var cache: [String: Int] = [:]  // ❌ Error! Can't add stored properties
+    }
+
+MISTAKE 2: Overriding in extensions (not allowed)
+-------------------------------------------------
+    class Base {
+        func method() { }
+    }
+    
+    extension Base {
+        override func method() { }  // ❌ Can't override in extension
+    }
+
+MISTAKE 3: Designated initializer in class extension
+----------------------------------------------------
+    class MyClass {
+        var value: Int
+        init(value: Int) { self.value = value }
+    }
+    
+    extension MyClass {
+        // ❌ Can only add convenience initializers
+        // init(other: Int) { self.value = other }
+        
+        // ✅ This works
+        convenience init() {
+            self.init(value: 0)
+        }
+    }
+
+================================================================================
+11. INTERVIEW QUESTIONS & ANSWERS
+================================================================================
+
+Q1: What can extensions add to existing types?
+----------------------------------------------
+A: Extensions can add computed properties, methods, initializers (convenience
+for classes), subscripts, nested types, and protocol conformance. They
+CANNOT add stored properties, property observers, or override existing
+functionality.
+
+Q2: Can you add a stored property via extension?
+------------------------------------------------
+A: No. Extensions can only add computed properties. This is because
+extensions don't change the memory layout of a type. For additional
+storage, you'd need to use associated objects (Objective-C runtime)
+or a different design pattern.
+
+Q3: What are constrained extensions?
+------------------------------------
+A: Constrained extensions use 'where' clauses to add functionality only
+when certain conditions are met. Example: extension Array where Element: Numeric
+adds numeric operations only to arrays of numeric types.
+
+Q4: Why are protocol extensions important?
+------------------------------------------
+A: Protocol extensions enable Protocol-Oriented Programming by providing
+default implementations. This allows composing behavior through protocols
+rather than inheritance, and gives functionality to all conforming types
+automatically.
+
+Q5: Can you add a designated initializer to a class via extension?
+------------------------------------------------------------------
+A: No. Extensions can only add convenience initializers to classes.
+Designated initializers must be in the original class definition because
+they're responsible for complete initialization.
+
+================================================================================
+12. QUICK REFERENCE CHEAT SHEET
+================================================================================
+
+SYNTAX:
+    extension TypeName {
+        // New functionality
+    }
+
+COMPUTED PROPERTY:
+    extension String {
+        var reversed: String { String(self.reversed()) }
+    }
+
+METHODS:
+    extension Int {
+        func times(_ action: () -> Void) { ... }
+        mutating func double() { self *= 2 }
+        static func random() -> Int { ... }
+    }
+
+INITIALIZER:
+    extension UIColor {
+        convenience init(hex: Int) { ... }
+    }
+
+PROTOCOL CONFORMANCE:
+    extension User: Codable { }
+
+CONSTRAINED:
+    extension Array where Element: Numeric {
+        var sum: Element { reduce(0, +) }
+    }
+
+PROTOCOL EXTENSION:
+    extension Comparable {
+        func clamped(to range: ClosedRange<Self>) -> Self {
+            min(max(self, range.lowerBound), range.upperBound)
+        }
+    }
+
+================================================================================
+                              END OF THEORY
+================================================================================
+

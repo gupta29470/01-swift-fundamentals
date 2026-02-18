@@ -1,0 +1,394 @@
+================================================================================
+                            SUBSCRIPTS IN SWIFT
+================================================================================
+
+TABLE OF CONTENTS
+-----------------
+1. Introduction - What Are Subscripts?
+2. Basic Subscript Syntax
+3. Read-Only vs Read-Write Subscripts
+4. Multiple Parameters
+5. Overloading Subscripts
+6. Type Subscripts (static)
+7. Advanced Patterns
+8. Real-World iOS Examples
+9. Common Mistakes & Gotchas
+10. Interview Questions & Answers
+11. Quick Reference Cheat Sheet
+
+================================================================================
+1. INTRODUCTION - WHAT ARE SUBSCRIPTS?
+================================================================================
+
+Subscripts are shortcuts for accessing elements of a collection, list, or
+sequence. They use bracket syntax: array[0], dictionary["key"].
+
+You can define custom subscripts for your own types!
+
+BUILT-IN EXAMPLES:
+------------------
+    let array = [1, 2, 3]
+    array[0]              // Subscript on Array
+    
+    let dict = ["a": 1]
+    dict["a"]             // Subscript on Dictionary
+    
+    let string = "Hello"
+    string[string.startIndex]  // Subscript on String
+
+================================================================================
+2. BASIC SUBSCRIPT SYNTAX
+================================================================================
+
+SYNTAX:
+-------
+    subscript(index: Int) -> Element {
+        get {
+            // Return value at index
+        }
+        set(newValue) {
+            // Set value at index
+        }
+    }
+
+SIMPLE EXAMPLE:
+---------------
+    struct Matrix {
+        private var data: [[Double]]
+        let rows: Int
+        let columns: Int
+        
+        init(rows: Int, columns: Int) {
+            self.rows = rows
+            self.columns = columns
+            self.data = Array(repeating: Array(repeating: 0.0, count: columns), count: rows)
+        }
+        
+        subscript(row: Int, column: Int) -> Double {
+            get {
+                return data[row][column]
+            }
+            set {
+                data[row][column] = newValue
+            }
+        }
+    }
+    
+    var matrix = Matrix(rows: 3, columns: 3)
+    matrix[0, 0] = 1.0
+    matrix[1, 1] = 1.0
+    matrix[2, 2] = 1.0
+    print(matrix[1, 1])  // 1.0
+
+================================================================================
+3. READ-ONLY VS READ-WRITE SUBSCRIPTS
+================================================================================
+
+READ-WRITE (Full):
+------------------
+    subscript(index: Int) -> Element {
+        get {
+            return elements[index]
+        }
+        set {
+            elements[index] = newValue
+        }
+    }
+
+READ-ONLY (Shorthand):
+----------------------
+    subscript(index: Int) -> Element {
+        return elements[index]
+    }
+
+EXAMPLE:
+--------
+    struct TimesTable {
+        let multiplier: Int
+        
+        // Read-only - no set needed
+        subscript(index: Int) -> Int {
+            return multiplier * index
+        }
+    }
+    
+    let threeTimesTable = TimesTable(multiplier: 3)
+    print(threeTimesTable[6])  // 18
+
+================================================================================
+4. MULTIPLE PARAMETERS
+================================================================================
+
+Subscripts can take multiple parameters of any type.
+
+    struct Grid<Element> {
+        private var elements: [[Element]]
+        
+        // Two Int parameters
+        subscript(row: Int, column: Int) -> Element {
+            get { elements[row][column] }
+            set { elements[row][column] = newValue }
+        }
+    }
+    
+    var grid = Grid(...)
+    grid[0, 0] = value
+    let value = grid[1, 2]
+
+RANGE SUBSCRIPT:
+----------------
+    struct DataStore {
+        private var items: [String]
+        
+        subscript(range: Range<Int>) -> [String] {
+            Array(items[range])
+        }
+    }
+    
+    let store = DataStore(items: ["a", "b", "c", "d", "e"])
+    let subset = store[1..<4]  // ["b", "c", "d"]
+
+================================================================================
+5. OVERLOADING SUBSCRIPTS
+================================================================================
+
+A type can have multiple subscripts with different parameter types.
+
+    struct DataStore {
+        private var storage: [String: String] = [:]
+        private var indexedStorage: [Int: String] = [:]
+        
+        // String subscript
+        subscript(key: String) -> String? {
+            get { storage[key] }
+            set { storage[key] = newValue }
+        }
+        
+        // Int subscript
+        subscript(index: Int) -> String? {
+            get { indexedStorage[index] }
+            set { indexedStorage[index] = newValue }
+        }
+        
+        // Labeled subscript for clarity
+        subscript(index index: Int) -> String? {
+            get { indexedStorage[index] }
+            set { indexedStorage[index] = newValue }
+        }
+    }
+    
+    var store = DataStore()
+    store["name"] = "Aakash"    // String subscript
+    store[0] = "First"          // Int subscript
+    store[index: 1] = "Second"  // Labeled subscript
+
+================================================================================
+6. TYPE SUBSCRIPTS (static)
+================================================================================
+
+Type subscripts operate on the type itself, not instances.
+
+    enum Planet: Int, CaseIterable {
+        case mercury = 1, venus, earth, mars, jupiter, saturn, uranus, neptune
+        
+        static subscript(position: Int) -> Planet? {
+            allCases.first { $0.rawValue == position }
+        }
+    }
+    
+    // Access on the type
+    let earth = Planet[3]  // Optional(Planet.earth)
+    let mars = Planet[4]   // Optional(Planet.mars)
+
+ANOTHER EXAMPLE:
+----------------
+    struct Configuration {
+        private static var settings: [String: Any] = [:]
+        
+        static subscript(key: String) -> Any? {
+            get { settings[key] }
+            set { settings[key] = newValue }
+        }
+    }
+    
+    Configuration["theme"] = "dark"
+    print(Configuration["theme"])  // Optional("dark")
+
+================================================================================
+7. ADVANCED PATTERNS
+================================================================================
+
+SUBSCRIPT WITH DEFAULT VALUE:
+-----------------------------
+    struct Cache<Key: Hashable, Value> {
+        private var storage: [Key: Value] = [:]
+        
+        subscript(key: Key, default defaultValue: Value) -> Value {
+            get { storage[key] ?? defaultValue }
+            set { storage[key] = newValue }
+        }
+    }
+    
+    var cache = Cache<String, Int>()
+    print(cache["count", default: 0])  // 0 (not in cache)
+    cache["count"] = 5
+    print(cache["count", default: 0])  // 5
+
+KEYPATH SUBSCRIPT:
+------------------
+    extension Array {
+        subscript<T>(keyPath keyPath: KeyPath<Element, T>) -> [T] {
+            map { $0[keyPath: keyPath] }
+        }
+    }
+    
+    struct User {
+        let name: String
+        let age: Int
+    }
+    
+    let users = [User(name: "Alice", age: 30), User(name: "Bob", age: 25)]
+    let names = users[keyPath: \.name]  // ["Alice", "Bob"]
+
+@dynamicMemberLookup:
+---------------------
+    @dynamicMemberLookup
+    struct JSON {
+        var data: [String: Any]
+        
+        subscript(dynamicMember key: String) -> Any? {
+            data[key]
+        }
+    }
+    
+    let json = JSON(data: ["name": "Aakash", "age": 26])
+    print(json.name)  // Optional("Aakash")
+    print(json.age)   // Optional(26)
+
+================================================================================
+8. REAL-WORLD iOS EXAMPLES
+================================================================================
+
+EXAMPLE 1: SAFE ARRAY ACCESS
+----------------------------
+    extension Collection {
+        subscript(safe index: Index) -> Element? {
+            indices.contains(index) ? self[index] : nil
+        }
+    }
+    
+    let array = [1, 2, 3]
+    array[safe: 5]  // nil instead of crash
+
+EXAMPLE 2: CORE DATA ATTRIBUTE ACCESS
+-------------------------------------
+    extension NSManagedObject {
+        subscript(key: String) -> Any? {
+            get { value(forKey: key) }
+            set { setValue(newValue, forKey: key) }
+        }
+    }
+    
+    entity["name"] = "New Name"
+
+EXAMPLE 3: USER DEFAULTS WRAPPER
+--------------------------------
+    struct Defaults {
+        static subscript(key: String) -> Any? {
+            get { UserDefaults.standard.object(forKey: key) }
+            set { UserDefaults.standard.set(newValue, forKey: key) }
+        }
+    }
+    
+    Defaults["username"] = "aakash"
+    let username = Defaults["username"] as? String
+
+================================================================================
+9. COMMON MISTAKES & GOTCHAS
+================================================================================
+
+MISTAKE 1: Forgetting bounds checking
+-------------------------------------
+    subscript(index: Int) -> Element {
+        elements[index]  // Crashes if index out of bounds!
+    }
+    
+    // Better:
+    subscript(index: Int) -> Element? {
+        guard indices.contains(index) else { return nil }
+        return elements[index]
+    }
+
+MISTAKE 2: Wrong set syntax
+---------------------------
+    subscript(key: String) -> String {
+        get { storage[key] ?? "" }
+        set(value) { storage[key] = value }  // 'newValue' is default
+    }
+
+================================================================================
+10. INTERVIEW QUESTIONS & ANSWERS
+================================================================================
+
+Q1: What is a subscript in Swift?
+---------------------------------
+A: A subscript is a shortcut for accessing elements of a collection, list,
+or sequence using bracket syntax. Custom types can define their own
+subscripts to enable intuitive access patterns like matrix[0, 1].
+
+Q2: Can a type have multiple subscripts?
+----------------------------------------
+A: Yes, subscripts can be overloaded based on parameter types. A type
+can have subscripts with different parameter types (Int, String, Range)
+or different numbers of parameters.
+
+Q3: What's the difference between instance and type subscripts?
+---------------------------------------------------------------
+A: Instance subscripts operate on instances (matrix[0, 1]). Type subscripts
+use static/class and operate on the type itself (Planet[3]).
+
+Q4: Can subscripts be read-only?
+--------------------------------
+A: Yes. If you omit the setter, the subscript is read-only. For single
+expressions, you can use shorthand: subscript(i: Int) -> T { elements[i] }
+
+================================================================================
+11. QUICK REFERENCE CHEAT SHEET
+================================================================================
+
+BASIC SYNTAX:
+    subscript(index: Int) -> Element {
+        get { return elements[index] }
+        set { elements[index] = newValue }
+    }
+
+READ-ONLY:
+    subscript(index: Int) -> Element {
+        elements[index]
+    }
+
+MULTIPLE PARAMETERS:
+    subscript(row: Int, col: Int) -> Double {
+        get { data[row][col] }
+        set { data[row][col] = newValue }
+    }
+
+TYPE SUBSCRIPT:
+    static subscript(key: String) -> Value? {
+        get { storage[key] }
+        set { storage[key] = newValue }
+    }
+
+LABELED PARAMETER:
+    subscript(safe index: Int) -> Element? { }
+
+USAGE:
+    let value = object[0]
+    object[0] = newValue
+    let value = object[0, 1]
+    let value = Type[key]
+
+================================================================================
+                              END OF THEORY
+================================================================================
+

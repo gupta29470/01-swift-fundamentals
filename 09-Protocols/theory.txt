@@ -1,0 +1,569 @@
+================================================================================
+                            PROTOCOLS IN SWIFT
+================================================================================
+
+TABLE OF CONTENTS
+-----------------
+1. Introduction - Protocol-Oriented Programming
+2. Basic Protocol Declaration
+3. Property Requirements
+4. Method Requirements
+5. Protocol Extensions (Default Implementations)
+6. Protocol Inheritance
+7. Protocol Composition
+8. Protocols as Types
+9. Associated Types
+10. Real-World iOS Examples
+11. Common Mistakes & Gotchas
+12. Interview Questions & Answers
+13. Quick Reference Cheat Sheet
+
+================================================================================
+1. INTRODUCTION - PROTOCOL-ORIENTED PROGRAMMING
+================================================================================
+
+Protocols define a blueprint of methods, properties, and other requirements.
+Types that implement these requirements are said to "conform" to the protocol.
+
+WHY PROTOCOLS MATTER:
+---------------------
+1. Define contracts without implementation details
+2. Enable polymorphism without inheritance
+3. Allow composition over inheritance
+4. Work with both value and reference types
+5. Foundation of Swift's standard library
+
+SWIFT'S APPROACH:
+-----------------
+Swift favors "Protocol-Oriented Programming" over classical OOP.
+Instead of creating class hierarchies, you compose behavior using protocols.
+
+    // Classical OOP - class hierarchy
+    class Animal { }
+    class Dog: Animal { }
+    class Cat: Animal { }
+    
+    // Protocol-Oriented - composition
+    protocol Walkable { func walk() }
+    protocol Swimmable { func swim() }
+    
+    struct Dog: Walkable, Swimmable { ... }
+    struct Fish: Swimmable { ... }
+
+================================================================================
+2. BASIC PROTOCOL DECLARATION
+================================================================================
+
+SYNTAX:
+-------
+    protocol ProtocolName {
+        // Requirements here
+    }
+
+CONFORMANCE:
+------------
+    struct MyType: ProtocolName {
+        // Implement requirements
+    }
+
+MULTIPLE PROTOCOLS:
+-------------------
+    struct MyType: Protocol1, Protocol2, Protocol3 {
+        // Implement all requirements
+    }
+
+================================================================================
+3. PROPERTY REQUIREMENTS
+================================================================================
+
+Protocols can require properties with specific get/set requirements.
+
+SYNTAX:
+-------
+    protocol SomeProtocol {
+        var readOnly: Int { get }           // Must be readable
+        var readWrite: String { get set }   // Must be readable AND writable
+        static var typeProperty: Bool { get }
+    }
+
+IMPORTANT UNDERSTANDING - { get } vs { get set }:
+-------------------------------------------------
+{ get } means MINIMUM requirement - must be readable.
+{ get set } means must be readable AND writable.
+
+A conforming type can ALWAYS provide MORE capability:
+- Protocol requires { get } → You can use var (get and set) OR let (get only)
+- Protocol requires { get set } → You MUST use var
+
+EXAMPLE:
+--------
+    protocol Identifiable {
+        var id: String { get }  // Minimum: readable
+    }
+    
+    struct User: Identifiable {
+        let id: String      // ✅ Works - let provides get
+        var name: String
+    }
+    
+    struct MutableItem: Identifiable {
+        var id: String      // ✅ Also works - var provides get (and set)
+    }
+
+IMPORTANT NUANCE:
+-----------------
+    protocol Identifiable {
+        var id: String { get }  // Only requires GET
+    }
+    
+    struct User: Identifiable {
+        var id: String          // Has both get AND set
+    }
+    
+    var user = User(id: "1")
+    user.id = "2"               // ✅ Works on concrete type
+    
+    let identifiable: Identifiable = user
+    // identifiable.id = "3"    // ❌ Error! Protocol only exposes get
+
+The protocol VIEW only shows get, even if the concrete type has set.
+
+================================================================================
+4. METHOD REQUIREMENTS
+================================================================================
+
+Protocols can require instance methods and type methods.
+
+INSTANCE METHODS:
+-----------------
+    protocol Drawable {
+        func draw()
+        func resize(scale: Double)
+    }
+    
+    struct Circle: Drawable {
+        var radius: Double
+        
+        func draw() {
+            print("Drawing circle with radius \(radius)")
+        }
+        
+        func resize(scale: Double) {
+            // Note: Can't modify radius without mutating!
+        }
+    }
+
+MUTATING METHODS:
+-----------------
+For value types (struct, enum) that need to modify self:
+
+    protocol Resizable {
+        mutating func resize(by factor: Double)
+    }
+    
+    struct Square: Resizable {
+        var side: Double
+        
+        mutating func resize(by factor: Double) {
+            side = side * factor
+        }
+    }
+
+Note: Classes don't need 'mutating' even if protocol requires it.
+
+STATIC/CLASS METHODS:
+---------------------
+    protocol Factory {
+        static func create() -> Self
+    }
+
+================================================================================
+5. PROTOCOL EXTENSIONS (DEFAULT IMPLEMENTATIONS)
+================================================================================
+
+This is one of Swift's most powerful features. You can provide default
+implementations for protocol methods.
+
+BASIC DEFAULT IMPLEMENTATION:
+-----------------------------
+    protocol Greetable {
+        var name: String { get }
+        func greet() -> String
+    }
+    
+    extension Greetable {
+        // Default implementation
+        func greet() -> String {
+            return "Hello, \(name)!"
+        }
+        
+        // Additional method (not in protocol)
+        func formalGreet() -> String {
+            return "Dear \(name), greetings."
+        }
+    }
+
+CONFORMING TYPES GET FREE FUNCTIONALITY:
+----------------------------------------
+    struct Person: Greetable {
+        let name: String
+        // greet() and formalGreet() automatically available!
+    }
+    
+    let person = Person(name: "Aakash")
+    print(person.greet())        // "Hello, Aakash!"
+    print(person.formalGreet())  // "Dear Aakash, greetings."
+
+OVERRIDING DEFAULT IMPLEMENTATIONS:
+-----------------------------------
+    struct Robot: Greetable {
+        let name: String
+        
+        // Override the default
+        func greet() -> String {
+            return "BEEP BOOP, I AM \(name)"
+        }
+    }
+
+CONSTRAINED EXTENSIONS:
+-----------------------
+    extension Collection where Element: Numeric {
+        var sum: Element {
+            reduce(0, +)
+        }
+    }
+    
+    [1, 2, 3, 4, 5].sum  // 15 (only for Numeric collections)
+
+================================================================================
+6. PROTOCOL INHERITANCE
+================================================================================
+
+Protocols can inherit from other protocols, requiring conforming types
+to satisfy all requirements.
+
+BASIC INHERITANCE:
+------------------
+    protocol Named {
+        var name: String { get }
+    }
+    
+    protocol Aged {
+        var age: Int { get }
+    }
+    
+    // Inherits from both
+    protocol Person: Named, Aged {
+        var email: String { get }
+    }
+    
+    struct Employee: Person {
+        var name: String   // From Named
+        var age: Int       // From Aged
+        var email: String  // From Person
+    }
+
+================================================================================
+7. PROTOCOL COMPOSITION
+================================================================================
+
+Combine multiple protocols on the fly using the & operator.
+
+SYNTAX:
+-------
+    func process(_ item: Protocol1 & Protocol2)
+
+EXAMPLE:
+--------
+    protocol Flyable {
+        func fly()
+    }
+    
+    protocol Swimmable {
+        func swim()
+    }
+    
+    // Accept type conforming to BOTH
+    func handleAmphibious(_ vehicle: Flyable & Swimmable) {
+        vehicle.fly()
+        vehicle.swim()
+    }
+    
+    struct SeaPlane: Flyable, Swimmable {
+        func fly() { print("Flying") }
+        func swim() { print("Swimming") }
+    }
+    
+    handleAmphibious(SeaPlane())
+
+================================================================================
+8. PROTOCOLS AS TYPES
+================================================================================
+
+Protocols can be used as types for variables, parameters, and collections.
+
+AS VARIABLE TYPE:
+-----------------
+    protocol Animal {
+        func makeSound()
+    }
+    
+    struct Dog: Animal {
+        func makeSound() { print("Woof") }
+    }
+    
+    struct Cat: Animal {
+        func makeSound() { print("Meow") }
+    }
+    
+    // Array of protocol type
+    let animals: [Animal] = [Dog(), Cat()]
+    animals.forEach { $0.makeSound() }
+
+AS FUNCTION PARAMETER:
+----------------------
+    func playSound(_ animal: Animal) {
+        animal.makeSound()
+    }
+
+================================================================================
+9. ASSOCIATED TYPES
+================================================================================
+
+Associated types are placeholders for types that conforming types specify.
+They enable generic-like behavior in protocols.
+
+BASIC ASSOCIATED TYPE:
+----------------------
+    protocol Container {
+        associatedtype Item
+        var items: [Item] { get set }
+        mutating func add(_ item: Item)
+    }
+    
+    struct IntBox: Container {
+        var items: [Int] = []
+        
+        mutating func add(_ item: Int) {
+            items.append(item)
+        }
+    }
+    
+    struct StringBox: Container {
+        var items: [String] = []
+        
+        mutating func add(_ item: String) {
+            items.append(item)
+        }
+    }
+
+CONSTRAINED ASSOCIATED TYPES:
+-----------------------------
+    protocol SummableContainer {
+        associatedtype Item: Numeric  // Item must be Numeric
+        var items: [Item] { get }
+    }
+    
+    extension SummableContainer {
+        func sum() -> Item {
+            items.reduce(0, +)
+        }
+    }
+
+================================================================================
+10. REAL-WORLD iOS EXAMPLES
+================================================================================
+
+EXAMPLE 1: DATA SOURCE PATTERN
+------------------------------
+    protocol TableDataSource {
+        associatedtype Item
+        var items: [Item] { get }
+        func configure(cell: UITableViewCell, with item: Item)
+    }
+
+EXAMPLE 2: DELEGATE PATTERN
+---------------------------
+    protocol LoginDelegate: AnyObject {
+        func loginDidSucceed(user: User)
+        func loginDidFail(error: Error)
+    }
+    
+    class LoginViewController {
+        weak var delegate: LoginDelegate?
+        
+        func performLogin() {
+            // ...
+            delegate?.loginDidSucceed(user: user)
+        }
+    }
+
+EXAMPLE 3: DEPENDENCY INJECTION
+-------------------------------
+    protocol NetworkService {
+        func fetch(url: URL) async throws -> Data
+    }
+    
+    class RealNetworkService: NetworkService {
+        func fetch(url: URL) async throws -> Data {
+            // Real network call
+        }
+    }
+    
+    class MockNetworkService: NetworkService {
+        func fetch(url: URL) async throws -> Data {
+            // Return test data
+        }
+    }
+    
+    class ViewModel {
+        let networkService: NetworkService
+        
+        init(networkService: NetworkService = RealNetworkService()) {
+            self.networkService = networkService
+        }
+    }
+
+EXAMPLE 4: CODABLE
+------------------
+    // Codable = Encodable & Decodable
+    struct User: Codable {
+        let id: String
+        let name: String
+        let email: String
+    }
+
+================================================================================
+11. COMMON MISTAKES & GOTCHAS
+================================================================================
+
+MISTAKE 1: Confusing { get } with immutability
+----------------------------------------------
+    protocol HasID {
+        var id: String { get }
+    }
+    
+    struct Item: HasID {
+        var id: String  // var is allowed!
+    }
+    
+    var item = Item(id: "1")
+    item.id = "2"  // ✅ Works! { get } is just minimum requirement
+
+MISTAKE 2: Forgetting 'mutating' for value types
+------------------------------------------------
+    protocol Incrementable {
+        mutating func increment()
+    }
+    
+    struct Counter: Incrementable {
+        var count = 0
+        func increment() {  // ❌ Error: needs 'mutating'
+            count += 1
+        }
+    }
+
+MISTAKE 3: Protocol with associated type can't be used as type
+--------------------------------------------------------------
+    protocol Container {
+        associatedtype Item
+        var items: [Item] { get }
+    }
+    
+    // ❌ Error: Protocol 'Container' can only be used as a generic constraint
+    var containers: [Container] = []
+    
+    // ✅ Use generics or type erasure
+    var containers: [any Container] = []  // Swift 5.7+
+
+================================================================================
+12. INTERVIEW QUESTIONS & ANSWERS
+================================================================================
+
+Q1: What is a protocol in Swift?
+--------------------------------
+A: A protocol defines a blueprint of methods, properties, and requirements
+that conforming types must implement. Unlike classes, protocols don't
+provide implementation (unless via extensions). Both structs and classes
+can conform to protocols.
+
+Q2: What's the difference between { get } and { get set } in protocols?
+-----------------------------------------------------------------------
+A: { get } requires the property to be readable (minimum requirement).
+{ get set } requires it to be both readable AND writable. A type can
+always provide MORE capability - so a { get } requirement can be satisfied
+by a var that also has a setter.
+
+Q3: What are protocol extensions and why are they powerful?
+-----------------------------------------------------------
+A: Protocol extensions provide default implementations for protocol
+requirements. This means conforming types get functionality for free.
+Combined with constraints, you can add behavior only when certain
+conditions are met (e.g., sum() only for Numeric collections).
+
+Q4: What is protocol composition?
+---------------------------------
+A: Protocol composition combines multiple protocols using &. It's useful
+when you need a type that conforms to multiple protocols without creating
+a new named protocol. Example: func handle(_ item: Printable & Loggable)
+
+Q5: What are associated types?
+------------------------------
+A: Associated types are type placeholders in protocols. Conforming types
+specify the actual type. They enable generic-like behavior in protocols.
+Example: Container protocol with associatedtype Item - StringContainer
+uses String, IntContainer uses Int.
+
+Q6: When would you use a protocol vs an abstract class (in other languages)?
+-----------------------------------------------------------------------------
+A: In Swift, prefer protocols because:
+- Value types (structs) can conform to protocols but can't inherit
+- Multiple protocols can be adopted (no multiple inheritance issues)
+- Protocol extensions provide default implementations
+- More flexible composition
+
+================================================================================
+13. QUICK REFERENCE CHEAT SHEET
+================================================================================
+
+DECLARATION:
+    protocol MyProtocol {
+        var property: Type { get set }
+        func method()
+        mutating func modify()
+        static func typeMethod()
+    }
+
+CONFORMANCE:
+    struct MyType: Protocol1, Protocol2 { }
+
+EXTENSION:
+    extension MyProtocol {
+        func defaultMethod() { }
+    }
+
+INHERITANCE:
+    protocol Child: Parent1, Parent2 { }
+
+COMPOSITION:
+    func handle(_ item: Protocol1 & Protocol2)
+
+ASSOCIATED TYPE:
+    protocol Container {
+        associatedtype Item
+        var items: [Item] { get }
+    }
+
+AS TYPE:
+    var items: [MyProtocol] = []
+    func process(_ item: MyProtocol)
+
+CONSTRAINED EXTENSION:
+    extension Collection where Element: Comparable {
+        func sorted() -> [Element]
+    }
+
+================================================================================
+                              END OF THEORY
+================================================================================
+

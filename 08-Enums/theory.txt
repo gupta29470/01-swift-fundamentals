@@ -1,0 +1,639 @@
+================================================================================
+                         ENUMS IN SWIFT
+================================================================================
+
+TABLE OF CONTENTS
+-----------------
+1. Introduction - Swift's Powerful Enums
+2. Basic Enum Declaration
+3. Raw Values
+4. Associated Values (Discriminated Unions)
+5. Methods and Computed Properties
+6. CaseIterable Protocol
+7. Recursive Enums
+8. Pattern Matching with Enums
+9. Real-World iOS Examples
+10. Common Mistakes & Gotchas
+11. Interview Questions & Answers
+12. Quick Reference Cheat Sheet
+
+================================================================================
+1. INTRODUCTION - SWIFT'S POWERFUL ENUMS
+================================================================================
+
+Swift enums are FAR more powerful than enums in most other languages.
+They're not just a list of integer constants - they're full-fledged types
+that can have:
+- Associated values (different data for each case)
+- Raw values (underlying representation)
+- Methods and computed properties
+- Protocol conformance
+- Recursive structure
+
+COMPARISON TO OTHER LANGUAGES:
+------------------------------
+    // C/Java enum - just named integers
+    enum Color { RED = 0, GREEN = 1, BLUE = 2 }
+    
+    // Swift enum - can hold complex data!
+    enum NetworkResult {
+        case success(data: Data, statusCode: Int)
+        case failure(error: Error)
+        case loading(progress: Double)
+    }
+
+================================================================================
+2. BASIC ENUM DECLARATION
+================================================================================
+
+SIMPLE ENUM:
+------------
+    enum Direction {
+        case north
+        case south
+        case east
+        case west
+    }
+    
+    // Compact form
+    enum Direction {
+        case north, south, east, west
+    }
+
+USAGE:
+------
+    var heading = Direction.north
+    
+    // Once type is known, you can omit the enum name
+    heading = .south
+    
+    // Switch must be exhaustive (cover all cases)
+    switch heading {
+    case .north:
+        print("Going north")
+    case .south:
+        print("Going south")
+    case .east:
+        print("Going east")
+    case .west:
+        print("Going west")
+    }
+
+ENUMS ARE VALUE TYPES:
+----------------------
+Like structs, enums are value types. They're copied on assignment.
+
+================================================================================
+3. RAW VALUES
+================================================================================
+
+Raw values give each case an underlying fixed value. All cases must have
+the same raw value type.
+
+STRING RAW VALUES:
+------------------
+    enum Planet: String {
+        case mercury = "Mercury"
+        case venus = "Venus"
+        case earth = "Earth"
+        case mars = "Mars"
+    }
+    
+    print(Planet.earth.rawValue)  // "Earth"
+
+AUTO-GENERATED STRING RAW VALUES:
+---------------------------------
+If you don't specify, String enums use the case name:
+
+    enum Compass: String {
+        case north, south, east, west
+    }
+    
+    print(Compass.north.rawValue)  // "north" (auto-generated)
+
+INTEGER RAW VALUES:
+-------------------
+Integers auto-increment from the first specified value:
+
+    enum StatusCode: Int {
+        case ok = 200
+        case created = 201
+        case badRequest = 400
+        case notFound = 404
+        case serverError = 500
+    }
+    
+    print(StatusCode.ok.rawValue)  // 200
+
+AUTO-INCREMENT:
+---------------
+    enum Day: Int {
+        case sunday = 1     // 1
+        case monday         // 2 (auto)
+        case tuesday        // 3 (auto)
+        case wednesday      // 4
+        // ...
+    }
+
+INITIALIZING FROM RAW VALUE:
+----------------------------
+Returns Optional - the raw value might not match any case:
+
+    let status = StatusCode(rawValue: 404)  // Optional(StatusCode.notFound)
+    let invalid = StatusCode(rawValue: 999) // nil
+
+================================================================================
+4. ASSOCIATED VALUES (DISCRIMINATED UNIONS)
+================================================================================
+
+This is where Swift enums really shine. Each case can hold DIFFERENT types
+and amounts of data.
+
+BASIC ASSOCIATED VALUES:
+------------------------
+    enum NetworkResult {
+        case success(data: Data, statusCode: Int)
+        case failure(error: Error)
+        case loading(progress: Double)
+    }
+    
+    let result = NetworkResult.success(data: someData, statusCode: 200)
+
+Unlike raw values (same type for all cases), associated values can be
+different for each case.
+
+EXTRACTING ASSOCIATED VALUES:
+-----------------------------
+    switch result {
+    case .success(let data, let statusCode):
+        print("Got \(data.count) bytes with status \(statusCode)")
+    case .failure(let error):
+        print("Error: \(error)")
+    case .loading(let progress):
+        print("Loading: \(Int(progress * 100))%")
+    }
+    
+    // Shorthand - put 'let' before the pattern
+    case let .success(data, statusCode):
+
+IF CASE SYNTAX:
+---------------
+When you only care about one case:
+
+    if case .success(let data, _) = result {
+        process(data)
+    }
+
+COMPLEX EXAMPLE:
+----------------
+    enum MediaItem {
+        case photo(width: Int, height: Int, format: String)
+        case video(duration: TimeInterval, resolution: String, codec: String)
+        case audio(duration: TimeInterval, bitrate: Int)
+    }
+    
+    let items: [MediaItem] = [
+        .photo(width: 1920, height: 1080, format: "JPEG"),
+        .video(duration: 120, resolution: "4K", codec: "H.264"),
+        .audio(duration: 180, bitrate: 320)
+    ]
+    
+    for item in items {
+        switch item {
+        case .photo(let width, let height, let format):
+            print("Photo: \(width)x\(height) \(format)")
+        case .video(let duration, let resolution, _):
+            print("Video: \(duration)s at \(resolution)")
+        case .audio(let duration, let bitrate):
+            print("Audio: \(duration)s at \(bitrate)kbps")
+        }
+    }
+
+RAW VALUES VS ASSOCIATED VALUES:
+--------------------------------
+- Raw Values: Same type for ALL cases; fixed at compile time
+- Associated Values: Different types per case; set at runtime
+
+You cannot have both raw values AND associated values in the same enum.
+
+================================================================================
+5. METHODS AND COMPUTED PROPERTIES
+================================================================================
+
+Enums can have methods and computed properties just like structs and classes.
+
+COMPUTED PROPERTIES:
+--------------------
+    enum TrafficLight {
+        case red, yellow, green
+        
+        var waitTime: Int {
+            switch self {
+            case .red: return 60
+            case .yellow: return 5
+            case .green: return 45
+            }
+        }
+        
+        var color: String {
+            switch self {
+            case .red: return "#FF0000"
+            case .yellow: return "#FFFF00"
+            case .green: return "#00FF00"
+            }
+        }
+    }
+    
+    let light = TrafficLight.red
+    print(light.waitTime)  // 60
+
+MUTATING METHODS:
+-----------------
+Can change self to a different case:
+
+    enum TrafficLight {
+        case red, yellow, green
+        
+        mutating func next() {
+            switch self {
+            case .red: self = .green
+            case .yellow: self = .red
+            case .green: self = .yellow
+            }
+        }
+    }
+    
+    var light = TrafficLight.red
+    light.next()
+    print(light)  // green
+
+STATIC PROPERTIES AND METHODS:
+------------------------------
+    enum TrafficLight {
+        case red, yellow, green
+        
+        static var all: [TrafficLight] {
+            [.red, .yellow, .green]
+        }
+        
+        static func randomLight() -> TrafficLight {
+            all.randomElement()!
+        }
+    }
+
+================================================================================
+6. CaseIterable PROTOCOL
+================================================================================
+
+Conforming to CaseIterable auto-generates an `allCases` array.
+
+BASIC USAGE:
+------------
+    enum Beverage: CaseIterable {
+        case coffee, tea, juice, water
+    }
+    
+    // Auto-generated allCases
+    for drink in Beverage.allCases {
+        print(drink)
+    }
+    
+    print("There are \(Beverage.allCases.count) beverages")
+
+USEFUL FOR:
+-----------
+- Populating picker views
+- Menu options
+- Settings screens
+- Iterating all possibilities
+
+LIMITATION:
+-----------
+CaseIterable doesn't work automatically with associated values.
+You'd need to implement allCases manually.
+
+================================================================================
+7. RECURSIVE ENUMS
+================================================================================
+
+Enums can reference themselves using the `indirect` keyword. This is
+essential for tree-like data structures.
+
+BASIC EXAMPLE - ARITHMETIC EXPRESSION:
+--------------------------------------
+    indirect enum ArithmeticExpression {
+        case number(Int)
+        case addition(ArithmeticExpression, ArithmeticExpression)
+        case multiplication(ArithmeticExpression, ArithmeticExpression)
+    }
+    
+    // Represents: (5 + 4) * 2
+    let five = ArithmeticExpression.number(5)
+    let four = ArithmeticExpression.number(4)
+    let sum = ArithmeticExpression.addition(five, four)
+    let two = ArithmeticExpression.number(2)
+    let product = ArithmeticExpression.multiplication(sum, two)
+    
+    func evaluate(_ expression: ArithmeticExpression) -> Int {
+        switch expression {
+        case .number(let value):
+            return value
+        case .addition(let left, let right):
+            return evaluate(left) + evaluate(right)
+        case .multiplication(let left, let right):
+            return evaluate(left) * evaluate(right)
+        }
+    }
+    
+    print(evaluate(product))  // 18
+
+OTHER USE CASES:
+----------------
+- Binary trees
+- Linked lists
+- JSON/XML parsing
+- Abstract syntax trees
+
+================================================================================
+8. PATTERN MATCHING WITH ENUMS
+================================================================================
+
+Swift's pattern matching works beautifully with enums.
+
+IF CASE:
+--------
+    if case .success(let data, _) = result {
+        process(data)
+    }
+
+GUARD CASE:
+-----------
+    guard case .success(let data, let status) = result else {
+        return
+    }
+    // data and status available here
+
+FOR CASE:
+---------
+    let responses: [NetworkResult] = [...]
+    
+    for case .success(let data, _) in responses {
+        process(data)  // Only processes success cases
+    }
+
+OPTIONAL PATTERN:
+-----------------
+Optionals are secretly enums with .some and .none cases:
+
+    let optional: Int? = 42
+    
+    if case .some(let value) = optional {
+        print(value)
+    }
+    
+    // Shorthand
+    if case let value? = optional {
+        print(value)
+    }
+
+================================================================================
+9. REAL-WORLD iOS EXAMPLES
+================================================================================
+
+EXAMPLE 1: API RESULT
+---------------------
+    enum APIResult<T> {
+        case success(T)
+        case failure(APIError)
+    }
+    
+    enum APIError: Error {
+        case networkError(underlying: Error)
+        case invalidResponse(statusCode: Int)
+        case decodingError(DecodingError)
+        case unauthorized
+        case notFound
+    }
+
+EXAMPLE 2: VIEW STATE
+---------------------
+    enum ViewState<T> {
+        case idle
+        case loading
+        case loaded(T)
+        case error(Error)
+        
+        var isLoading: Bool {
+            if case .loading = self { return true }
+            return false
+        }
+    }
+    
+    class ViewModel {
+        var state: ViewState<[User]> = .idle
+    }
+
+EXAMPLE 3: USER ACTION
+----------------------
+    enum UserAction {
+        case login(email: String, password: String)
+        case logout
+        case viewProfile(userId: String)
+        case updateProfile(name: String?, email: String?, avatar: URL?)
+        case deleteAccount(reason: String?)
+    }
+    
+    func handle(_ action: UserAction) {
+        switch action {
+        case .login(let email, let password):
+            performLogin(email: email, password: password)
+        case .logout:
+            performLogout()
+        case .viewProfile(let userId):
+            navigateToProfile(userId)
+        case .updateProfile(let name, let email, let avatar):
+            updateUser(name: name, email: email, avatar: avatar)
+        case .deleteAccount(let reason):
+            confirmDeletion(reason: reason)
+        }
+    }
+
+EXAMPLE 4: SETTINGS
+-------------------
+    enum Setting: CaseIterable {
+        case notifications
+        case darkMode
+        case language
+        case privacy
+        case about
+        
+        var title: String {
+            switch self {
+            case .notifications: return "Notifications"
+            case .darkMode: return "Dark Mode"
+            case .language: return "Language"
+            case .privacy: return "Privacy"
+            case .about: return "About"
+            }
+        }
+        
+        var icon: String {
+            switch self {
+            case .notifications: return "bell"
+            case .darkMode: return "moon"
+            case .language: return "globe"
+            case .privacy: return "lock"
+            case .about: return "info.circle"
+            }
+        }
+    }
+
+================================================================================
+10. COMMON MISTAKES & GOTCHAS
+================================================================================
+
+MISTAKE 1: Forgetting switch must be exhaustive
+-----------------------------------------------
+    enum Direction { case north, south, east, west }
+    
+    switch direction {
+    case .north: print("N")
+    case .south: print("S")
+    // ❌ Error: Switch must be exhaustive
+    }
+    
+    // Fix: Add remaining cases or default
+
+MISTAKE 2: Using raw value syntax with associated values
+--------------------------------------------------------
+    enum Result {
+        case success(Data)
+        case failure(Error)
+    }
+    
+    // ❌ Can't do this - associated values don't have rawValue
+    let value = Result.success.rawValue
+
+MISTAKE 3: Forgetting 'indirect' for recursive enums
+----------------------------------------------------
+    enum Tree {
+        case leaf(Int)
+        case node(Tree, Tree)  // ❌ Error: Recursive enum needs 'indirect'
+    }
+    
+    // Fix:
+    indirect enum Tree {
+        case leaf(Int)
+        case node(Tree, Tree)
+    }
+
+MISTAKE 4: Comparing associated value cases incorrectly
+-------------------------------------------------------
+    let result1 = Result.success(data1)
+    let result2 = Result.success(data2)
+    
+    // ❌ Can't use == unless you implement Equatable
+    if result1 == result2 { }
+    
+    // Need to implement Equatable or use if case
+
+================================================================================
+11. INTERVIEW QUESTIONS & ANSWERS
+================================================================================
+
+Q1: What's the difference between raw values and associated values?
+-------------------------------------------------------------------
+A: Raw values are fixed values assigned to all cases of the same type
+(like Int or String) and set at compile time. Associated values can be
+different types for each case and are set at runtime when creating an
+instance. You can't have both in the same enum.
+
+Q2: What is an indirect enum?
+-----------------------------
+A: An indirect enum can reference itself in its cases. The `indirect`
+keyword tells Swift to store the enum's associated values indirectly
+(using a reference), which enables recursive data structures like trees.
+
+Q3: How do you iterate over all cases of an enum?
+-------------------------------------------------
+A: Conform the enum to CaseIterable protocol. Swift auto-generates an
+`allCases` static property containing an array of all cases. This doesn't
+work automatically with associated values.
+
+Q4: Can enums have methods in Swift?
+------------------------------------
+A: Yes! Swift enums can have computed properties, instance methods, static
+methods, and initializers. They can also conform to protocols. This makes
+them much more powerful than enums in most other languages.
+
+Q5: How do you extract associated values from an enum case?
+-----------------------------------------------------------
+A: Use pattern matching with switch, if case, guard case, or for case.
+Example: `if case .success(let data, _) = result { use(data) }`
+
+Q6: What's the Optional type in Swift really?
+---------------------------------------------
+A: Optional is actually an enum with two cases:
+```swift
+enum Optional<Wrapped> {
+    case none       // nil
+    case some(Wrapped)  // has a value
+}
+```
+This is why pattern matching works with optionals.
+
+================================================================================
+12. QUICK REFERENCE CHEAT SHEET
+================================================================================
+
+BASIC ENUM:
+    enum Direction {
+        case north, south, east, west
+    }
+
+RAW VALUES:
+    enum Status: Int {
+        case active = 1
+        case inactive = 0
+    }
+    
+    Status.active.rawValue  // 1
+    Status(rawValue: 1)     // Optional(Status.active)
+
+ASSOCIATED VALUES:
+    enum Result {
+        case success(Data)
+        case failure(Error)
+    }
+
+METHODS:
+    enum Direction {
+        mutating func turnRight() {
+            switch self {
+            case .north: self = .east
+            // ...
+            }
+        }
+    }
+
+CaseIterable:
+    enum Color: CaseIterable {
+        case red, green, blue
+    }
+    Color.allCases  // [.red, .green, .blue]
+
+RECURSIVE:
+    indirect enum Tree {
+        case leaf(Int)
+        case node(Tree, Tree)
+    }
+
+PATTERN MATCHING:
+    if case .success(let data) = result { }
+    guard case .success(let data) = result else { return }
+    for case .success(let data) in results { }
+
+================================================================================
+                              END OF THEORY
+================================================================================
+

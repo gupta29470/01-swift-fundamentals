@@ -1,0 +1,710 @@
+================================================================================
+                         COLLECTIONS IN SWIFT
+================================================================================
+
+TABLE OF CONTENTS
+-----------------
+1. Introduction - Collection Types Overview
+2. Array - Ordered Collection
+3. Dictionary - Key-Value Storage
+4. Set - Unique Unordered Collection
+5. Tuples - Lightweight Grouping
+6. Collection Protocols
+7. Higher-Order Functions
+8. Performance Characteristics
+9. Real-World iOS Examples
+10. Common Mistakes & Gotchas
+11. Interview Questions & Answers
+12. Quick Reference Cheat Sheet
+
+================================================================================
+1. INTRODUCTION - COLLECTION TYPES OVERVIEW
+================================================================================
+
+Swift provides three primary collection types:
+
+    ┌──────────────┬───────────────────┬─────────────────────────────────┐
+    │  Collection  │  Characteristics  │  Use Case                       │
+    ├──────────────┼───────────────────┼─────────────────────────────────┤
+    │  Array       │  Ordered,         │  List of items where order      │
+    │              │  Duplicates OK    │  matters (chat messages, feeds) │
+    ├──────────────┼───────────────────┼─────────────────────────────────┤
+    │  Dictionary  │  Key-Value pairs, │  Fast lookup by key (settings,  │
+    │              │  Unordered        │  caches, user data)             │
+    ├──────────────┼───────────────────┼─────────────────────────────────┤
+    │  Set         │  Unique values,   │  Membership testing, removing   │
+    │              │  Unordered        │  duplicates (tags, permissions) │
+    └──────────────┴───────────────────┴─────────────────────────────────┘
+
+ALL COLLECTIONS ARE VALUE TYPES:
+--------------------------------
+They use Copy-on-Write, so assignment is efficient but creates independent
+copies when modified.
+
+    var array1 = [1, 2, 3]
+    var array2 = array1     // Cheap - shares storage
+    array2.append(4)        // Now copied - independent
+
+================================================================================
+2. ARRAY - ORDERED COLLECTION
+================================================================================
+
+Arrays store values of the same type in an ordered list.
+The same value CAN appear multiple times at different positions.
+
+CREATION:
+---------
+    // Empty arrays (type must be specified)
+    var numbers: [Int] = []
+    var numbers2 = [Int]()
+    var numbers3 = Array<Int>()
+    
+    // With initial values (type inferred)
+    var fruits = ["Apple", "Banana", "Cherry"]
+    var scores = [95, 87, 92, 78]
+    
+    // Repeating value
+    var zeros = Array(repeating: 0, count: 5)  // [0, 0, 0, 0, 0]
+    
+    // From range
+    var range = Array(1...5)  // [1, 2, 3, 4, 5]
+
+ACCESSING ELEMENTS:
+-------------------
+    let numbers = [10, 20, 30, 40, 50]
+    
+    // By index (0-based)
+    numbers[0]          // 10
+    numbers[4]          // 50
+    numbers[5]          // ❌ CRASH! Index out of range
+    
+    // Safe access (returns Optional)
+    numbers.first       // Optional(10)
+    numbers.last        // Optional(50)
+    [].first            // nil (doesn't crash!)
+    
+    // Range access (returns ArraySlice)
+    numbers[1...3]      // [20, 30, 40]
+    Array(numbers[1...3])  // Convert to Array if needed
+
+ADDING ELEMENTS:
+----------------
+    var arr = [1, 2, 3]
+    
+    arr.append(4)               // [1, 2, 3, 4]
+    arr.append(contentsOf: [5, 6])  // [1, 2, 3, 4, 5, 6]
+    arr.insert(0, at: 0)        // [0, 1, 2, 3, 4, 5, 6]
+    arr += [7, 8]               // [0, 1, 2, 3, 4, 5, 6, 7, 8]
+
+REMOVING ELEMENTS:
+------------------
+    var arr = [0, 1, 2, 3, 4, 5]
+    
+    arr.removeLast()            // Returns 5, arr is [0, 1, 2, 3, 4]
+    arr.removeFirst()           // Returns 0, arr is [1, 2, 3, 4]
+    arr.remove(at: 1)           // Returns 2, arr is [1, 3, 4]
+    arr.removeAll { $0 % 2 == 0 }  // Remove evens: [1, 3]
+    arr.removeAll()             // Empty array
+
+FINDING ELEMENTS:
+-----------------
+    let nums = [1, 2, 3, 4, 5, 3]
+    
+    nums.contains(3)            // true
+    nums.firstIndex(of: 3)      // Optional(2) - first occurrence
+    nums.lastIndex(of: 3)       // Optional(5) - last occurrence
+    nums.first { $0 > 3 }       // Optional(4) - first match
+    nums.firstIndex { $0 > 3 }  // Optional(3) - index of first match
+
+SORTING:
+--------
+    var arr = [3, 1, 4, 1, 5, 9]
+    
+    // In-place mutation
+    arr.sort()                  // [1, 1, 3, 4, 5, 9]
+    arr.sort(by: >)             // [9, 5, 4, 3, 1, 1] - descending
+    
+    // Returns new array (original unchanged)
+    let sorted = arr.sorted()
+    let descending = arr.sorted(by: >)
+    
+    // Complex sorting
+    struct Person { let name: String; let age: Int }
+    var people = [Person(name: "Alice", age: 30), Person(name: "Bob", age: 25)]
+    people.sort { $0.age < $1.age }  // Sort by age
+
+ITERATING:
+----------
+    let numbers = [10, 20, 30]
+    
+    // Basic iteration
+    for num in numbers { print(num) }
+    
+    // With index
+    for (index, num) in numbers.enumerated() {
+        print("\(index): \(num)")
+    }
+    
+    // forEach (can't use break/continue)
+    numbers.forEach { print($0) }
+    
+    // Reversed (no new array created)
+    for num in numbers.reversed() { print(num) }
+
+================================================================================
+3. DICTIONARY - KEY-VALUE STORAGE
+================================================================================
+
+Dictionaries store key-value pairs with no defined ordering.
+Each key must be unique and conform to Hashable.
+
+CREATION:
+---------
+    // Empty dictionary
+    var scores: [String: Int] = [:]
+    var scores2 = [String: Int]()
+    var scores3 = Dictionary<String, Int>()
+    
+    // With initial values
+    var ages = ["Alice": 30, "Bob": 25, "Charlie": 35]
+    
+    // From array of tuples
+    let pairs = [("a", 1), ("b", 2)]
+    let dict = Dictionary(uniqueKeysWithValues: pairs)
+
+ACCESSING VALUES:
+-----------------
+    var scores = ["Alice": 95, "Bob": 87]
+    
+    // Returns Optional (key might not exist)
+    scores["Alice"]         // Optional(95)
+    scores["Unknown"]       // nil
+    
+    // Default value if key missing
+    scores["Unknown", default: 0]  // 0
+
+MODIFYING:
+----------
+    var scores = ["Alice": 95, "Bob": 87]
+    
+    // Add or update
+    scores["Charlie"] = 92      // Added
+    scores["Alice"] = 98        // Updated
+    
+    // Update with old value
+    let old = scores.updateValue(99, forKey: "Alice")  // old = 98
+    
+    // Remove
+    scores["Bob"] = nil         // Removed
+    scores.removeValue(forKey: "Charlie")  // Returns Optional(92)
+
+ITERATING:
+----------
+    let ages = ["Alice": 30, "Bob": 25]
+    
+    // Key-value pairs (order not guaranteed!)
+    for (name, age) in ages {
+        print("\(name) is \(age)")
+    }
+    
+    // Just keys or values
+    for name in ages.keys { print(name) }
+    for age in ages.values { print(age) }
+    
+    // Convert to arrays
+    let names = Array(ages.keys)
+    let allAges = Array(ages.values)
+
+TRANSFORMING:
+-------------
+    var prices = ["apple": 1.0, "banana": 0.5]
+    
+    // Transform values only
+    let doubled = prices.mapValues { $0 * 2 }
+    // ["apple": 2.0, "banana": 1.0]
+    
+    // Filter
+    let expensive = prices.filter { $0.value > 0.7 }
+    // ["apple": 1.0]
+
+MERGING:
+--------
+    var dict1 = ["a": 1, "b": 2]
+    let dict2 = ["b": 3, "c": 4]
+    
+    // Keep current on conflict
+    dict1.merge(dict2) { current, _ in current }
+    // ["a": 1, "b": 2, "c": 4]
+    
+    // Keep new on conflict
+    dict1.merge(dict2) { _, new in new }
+    // ["a": 1, "b": 3, "c": 4]
+
+GROUPING:
+---------
+    let words = ["apple", "banana", "apricot", "blueberry"]
+    
+    let grouped = Dictionary(grouping: words) { $0.first! }
+    // ["a": ["apple", "apricot"], "b": ["banana", "blueberry"]]
+
+================================================================================
+4. SET - UNIQUE UNORDERED COLLECTION
+================================================================================
+
+Sets store UNIQUE values of the same type with no defined ordering.
+Extremely fast for membership testing (O(1)).
+
+CREATION:
+---------
+    // Empty set
+    var ids: Set<Int> = []
+    var ids2 = Set<Int>()
+    
+    // With values (duplicates removed automatically)
+    var numbers: Set = [1, 2, 3, 3, 3]  // {1, 2, 3}
+    
+    // From array
+    let array = [1, 2, 2, 3, 3, 3]
+    let unique = Set(array)  // {1, 2, 3}
+
+ADDING & REMOVING:
+------------------
+    var set: Set = [1, 2, 3]
+    
+    // Insert returns tuple (inserted: Bool, memberAfterInsert: Element)
+    set.insert(4)   // (true, 4) - was inserted
+    set.insert(3)   // (false, 3) - already existed
+    
+    // Remove
+    set.remove(2)   // Returns Optional(2)
+    set.remove(10)  // Returns nil (wasn't in set)
+
+MEMBERSHIP TESTING:
+-------------------
+    let set: Set = [1, 2, 3, 4, 5]
+    
+    set.contains(3)     // true - O(1) operation!
+    set.contains(10)    // false
+
+SET OPERATIONS:
+---------------
+These are the mathematical set operations - very powerful!
+
+    let a: Set = [1, 2, 3, 4, 5]
+    let b: Set = [4, 5, 6, 7, 8]
+    
+    // Union: All elements from both sets
+    a.union(b)              // {1, 2, 3, 4, 5, 6, 7, 8}
+    
+    // Intersection: Elements in BOTH sets
+    a.intersection(b)       // {4, 5}
+    
+    // Subtracting: Elements in a but NOT in b
+    a.subtracting(b)        // {1, 2, 3}
+    
+    // Symmetric Difference: Elements in one but NOT both
+    a.symmetricDifference(b)  // {1, 2, 3, 6, 7, 8}
+
+SET COMPARISONS:
+----------------
+    let small: Set = [1, 2]
+    let large: Set = [1, 2, 3, 4]
+    let other: Set = [5, 6]
+    
+    small.isSubset(of: large)       // true
+    large.isSuperset(of: small)     // true
+    small.isDisjoint(with: other)   // true (no common elements)
+    small.isStrictSubset(of: large) // true (subset but not equal)
+
+REAL-WORLD SET USE CASES:
+-------------------------
+1. Tags: Ensuring unique tags, finding common tags
+2. Permissions: User has Set<Permission>, check .contains(.admin)
+3. Deduplication: Set(arrayWithDuplicates)
+4. Comparisons: What items were added/removed between two versions
+
+================================================================================
+5. TUPLES - LIGHTWEIGHT GROUPING
+================================================================================
+
+Tuples group multiple values into a single compound value.
+Unlike arrays, each position can have a DIFFERENT type.
+
+CREATION:
+---------
+    // Basic tuple
+    let point = (10, 20)
+    
+    // Named elements
+    let person = (name: "Alice", age: 30, city: "NYC")
+    
+    // Mixed types
+    let response = (200, "OK", ["id": 1, "name": "Test"])
+
+ACCESSING:
+----------
+    let point = (10, 20)
+    point.0     // 10
+    point.1     // 20
+    
+    let person = (name: "Alice", age: 30)
+    person.name // "Alice"
+    person.age  // 30
+
+DECOMPOSITION:
+--------------
+    let person = (name: "Alice", age: 30, city: "NYC")
+    
+    // Decompose all
+    let (name, age, city) = person
+    
+    // Ignore some with _
+    let (onlyName, _, _) = person
+    
+    // Decompose in switch
+    switch person {
+    case let (name, age, _) where age > 25:
+        print("\(name) is over 25")
+    default:
+        print("Young person")
+    }
+
+RETURNING MULTIPLE VALUES:
+--------------------------
+    func minMax(array: [Int]) -> (min: Int, max: Int)? {
+        guard let min = array.min(), let max = array.max() else {
+            return nil
+        }
+        return (min, max)
+    }
+    
+    if let result = minMax(array: [1, 5, 3, 9, 2]) {
+        print("Min: \(result.min), Max: \(result.max)")
+    }
+
+TUPLE COMPARISON:
+-----------------
+    (1, "zebra") < (2, "apple")    // true (1 < 2)
+    (3, "apple") < (3, "bird")     // true ("apple" < "bird")
+    (4, "dog") == (4, "dog")       // true
+
+================================================================================
+6. COLLECTION PROTOCOLS
+================================================================================
+
+Swift collections conform to protocols that define their capabilities:
+
+    Sequence → Collection → BidirectionalCollection → RandomAccessCollection
+    
+    Sequence:
+    - Can iterate with for-in
+    - Has .map, .filter, .reduce
+    
+    Collection:
+    - Has .count, .isEmpty
+    - Subscript access with indices
+    - Can access .first, .last
+    
+    BidirectionalCollection:
+    - Can iterate backwards
+    - Has .last efficiently
+    
+    RandomAccessCollection:
+    - O(1) access by index
+    - Array and ContiguousArray
+
+================================================================================
+7. HIGHER-ORDER FUNCTIONS
+================================================================================
+
+These functions take closures and transform collections.
+
+MAP - Transform each element:
+-----------------------------
+    let numbers = [1, 2, 3, 4, 5]
+    let doubled = numbers.map { $0 * 2 }        // [2, 4, 6, 8, 10]
+    let strings = numbers.map { "Number \($0)" } // ["Number 1", ...]
+
+FILTER - Keep elements matching condition:
+------------------------------------------
+    let numbers = [1, 2, 3, 4, 5, 6]
+    let evens = numbers.filter { $0 % 2 == 0 }  // [2, 4, 6]
+
+REDUCE - Combine into single value:
+-----------------------------------
+    let numbers = [1, 2, 3, 4, 5]
+    let sum = numbers.reduce(0) { $0 + $1 }     // 15
+    let sum2 = numbers.reduce(0, +)             // 15 (shorthand)
+    
+    let product = numbers.reduce(1, *)          // 120
+
+COMPACTMAP - Transform and remove nils:
+---------------------------------------
+    let strings = ["1", "two", "3", "four", "5"]
+    let numbers = strings.compactMap { Int($0) }  // [1, 3, 5]
+
+FLATMAP - Transform and flatten:
+--------------------------------
+    let nested = [[1, 2], [3, 4], [5]]
+    let flat = nested.flatMap { $0 }            // [1, 2, 3, 4, 5]
+
+CHAINING:
+---------
+    let users = [
+        (name: "Alice", age: 25),
+        (name: "Bob", age: 17),
+        (name: "Charlie", age: 30)
+    ]
+    
+    let adultNames = users
+        .filter { $0.age >= 18 }
+        .map { $0.name }
+        .sorted()
+    // ["Alice", "Charlie"]
+
+================================================================================
+8. PERFORMANCE CHARACTERISTICS
+================================================================================
+
+Understanding performance helps you choose the right collection.
+
+    ┌─────────────────────┬─────────┬────────────┬─────────┐
+    │  Operation          │  Array  │ Dictionary │   Set   │
+    ├─────────────────────┼─────────┼────────────┼─────────┤
+    │  Access by index    │  O(1)   │    N/A     │   N/A   │
+    │  Access by key      │  N/A    │    O(1)    │   N/A   │
+    │  Search (contains)  │  O(n)   │    O(1)    │   O(1)  │
+    │  Insert at end      │  O(1)*  │    O(1)*   │   O(1)* │
+    │  Insert at start    │  O(n)   │    O(1)*   │   O(1)* │
+    │  Remove             │  O(n)   │    O(1)    │   O(1)  │
+    └─────────────────────┴─────────┴────────────┴─────────┘
+    * Amortized - occasional resizing may be O(n)
+
+WHEN TO USE WHICH:
+------------------
+- Need ordered access by position → Array
+- Need fast lookup by key → Dictionary
+- Need unique values / membership testing → Set
+
+================================================================================
+9. REAL-WORLD iOS EXAMPLES
+================================================================================
+
+EXAMPLE 1: SHOPPING CART
+------------------------
+    struct CartItem {
+        let productId: String
+        let name: String
+        var quantity: Int
+        let price: Decimal
+    }
+    
+    // Array for ordered cart items
+    var cartItems: [CartItem] = []
+    
+    // Dictionary for quick lookup by product ID
+    var cartLookup: [String: CartItem] = [:]
+    
+    // Set for applied coupon codes (no duplicates)
+    var appliedCoupons: Set<String> = []
+
+EXAMPLE 2: USER PERMISSIONS
+---------------------------
+    enum Permission: String {
+        case read, write, delete, admin
+    }
+    
+    struct User {
+        let id: String
+        let name: String
+        var permissions: Set<Permission>
+        
+        func canDelete() -> Bool {
+            return permissions.contains(.delete) || permissions.contains(.admin)
+        }
+    }
+
+EXAMPLE 3: CACHING
+------------------
+    class ImageCache {
+        private var cache: [URL: UIImage] = [:]
+        private let maxSize = 100
+        
+        func image(for url: URL) -> UIImage? {
+            return cache[url]
+        }
+        
+        func store(_ image: UIImage, for url: URL) {
+            if cache.count >= maxSize {
+                cache.removeAll()
+            }
+            cache[url] = image
+        }
+    }
+
+EXAMPLE 4: TAGS SYSTEM
+----------------------
+    struct Article {
+        let id: String
+        let title: String
+        var tags: Set<String>
+    }
+    
+    // Find articles with common tags
+    func findRelated(to article: Article, in articles: [Article]) -> [Article] {
+        return articles.filter { other in
+            other.id != article.id &&
+            !article.tags.isDisjoint(with: other.tags)
+        }
+    }
+
+================================================================================
+10. COMMON MISTAKES & GOTCHAS
+================================================================================
+
+MISTAKE 1: Array index out of bounds
+------------------------------------
+    let arr = [1, 2, 3]
+    let value = arr[5]  // 💥 CRASH!
+    
+    // Fix: Use safe access
+    let value = arr.indices.contains(5) ? arr[5] : nil
+    // Or: extension Array { subscript(safe index: Int) -> Element? }
+
+MISTAKE 2: Forgetting dictionary returns optional
+-------------------------------------------------
+    let dict = ["a": 1]
+    let value = dict["b"]  // nil, not crash
+    
+    // But this crashes:
+    let doubled = dict["a"]! * 2  // Works
+    let crashed = dict["b"]! * 2  // 💥 CRASH!
+
+MISTAKE 3: Expecting dictionary order
+-------------------------------------
+    let dict = ["a": 1, "b": 2, "c": 3]
+    for (key, value) in dict {
+        print(key)  // Order NOT guaranteed!
+    }
+
+MISTAKE 4: Modifying while iterating
+------------------------------------
+    var arr = [1, 2, 3, 4, 5]
+    for (i, _) in arr.enumerated() {
+        arr.remove(at: i)  // 💥 Undefined behavior!
+    }
+    
+    // Fix: Filter or iterate backwards
+    arr = arr.filter { $0 % 2 == 0 }
+
+MISTAKE 5: Set equality ignores order
+-------------------------------------
+    let set1: Set = [1, 2, 3]
+    let set2: Set = [3, 2, 1]
+    set1 == set2  // true! Sets are unordered
+
+================================================================================
+11. INTERVIEW QUESTIONS & ANSWERS
+================================================================================
+
+Q1: What's the difference between Array, Set, and Dictionary?
+-------------------------------------------------------------
+A: 
+- Array: Ordered collection, allows duplicates, O(n) search
+- Set: Unordered unique values, O(1) membership testing
+- Dictionary: Unordered key-value pairs, O(1) lookup by key
+
+Q2: When would you use a Set instead of an Array?
+-------------------------------------------------
+A: Use Set when:
+- You need unique values
+- You frequently check if an element exists (.contains is O(1))
+- Order doesn't matter
+- You need set operations (union, intersection)
+
+Q3: What is Copy-on-Write and how does it apply to collections?
+---------------------------------------------------------------
+A: Copy-on-Write means collections share storage until one is modified.
+This makes "copying" very cheap - only a reference is copied initially.
+The actual data copy happens lazily only when mutation occurs.
+
+Q4: How does compactMap differ from map?
+----------------------------------------
+A: 
+- map transforms each element, keeping optionals as optionals
+- compactMap transforms and automatically unwraps optionals, removing nils
+
+Example: ["1", "two"].map { Int($0) } → [Optional(1), nil]
+Example: ["1", "two"].compactMap { Int($0) } → [1]
+
+Q5: What's the time complexity of contains() for Array vs Set?
+--------------------------------------------------------------
+A: Array: O(n) - must check each element
+   Set: O(1) - uses hash table for instant lookup
+
+This is why Set is preferred when you frequently need membership testing.
+
+Q6: How would you remove duplicates from an array while preserving order?
+-------------------------------------------------------------------------
+A: Convert to an OrderedSet (from Swift Collections package), or:
+    var seen = Set<Element>()
+    let unique = array.filter { seen.insert($0).inserted }
+
+Q7: What happens if you use a custom type as a Dictionary key?
+--------------------------------------------------------------
+A: The type must conform to Hashable. If it's a struct with only Hashable
+properties, Swift auto-synthesizes conformance. Otherwise, you must
+implement hash(into:) and ==.
+
+================================================================================
+12. QUICK REFERENCE CHEAT SHEET
+================================================================================
+
+ARRAY:
+    var arr = [1, 2, 3]
+    arr.append(4)
+    arr.insert(0, at: 0)
+    arr.remove(at: 1)
+    arr.first               // Optional
+    arr[0]                  // Force (crashes if empty)
+    arr.contains(2)         // O(n)
+    arr.filter { $0 > 1 }
+    arr.map { $0 * 2 }
+    arr.sorted()
+
+DICTIONARY:
+    var dict = ["a": 1]
+    dict["b"] = 2           // Add/Update
+    dict["a"]               // Optional(1)
+    dict["z", default: 0]   // 0 if missing
+    dict.keys / dict.values
+    dict.mapValues { $0 * 2 }
+
+SET:
+    var set: Set = [1, 2, 3]
+    set.insert(4)
+    set.remove(2)
+    set.contains(1)         // O(1)!
+    setA.union(setB)
+    setA.intersection(setB)
+    setA.subtracting(setB)
+
+TUPLE:
+    let t = (x: 10, y: 20)
+    t.x / t.0
+    let (x, y) = t
+    func f() -> (Int, Int)
+
+HIGHER-ORDER:
+    .map { }
+    .filter { }
+    .reduce(initial) { }
+    .compactMap { }
+    .flatMap { }
+    .sorted { }
+    .forEach { }
+
+================================================================================
+                              END OF THEORY
+================================================================================
+

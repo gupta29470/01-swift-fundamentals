@@ -1,0 +1,335 @@
+================================================================================
+                    PRACTICAL EXERCISE: ASYNC NOTE-TAKING SYSTEM
+================================================================================
+
+TABLE OF CONTENTS
+-----------------
+1. Project Overview
+2. Concepts Applied
+3. Architecture Explanation
+4. Key Implementation Details
+5. Testing Your Understanding
+6. Extension Challenges
+
+================================================================================
+1. PROJECT OVERVIEW
+================================================================================
+
+This exercise implements a complete async note-taking system that
+demonstrates most Swift fundamentals in a real-world context.
+
+COMPONENTS:
+-----------
+1. Note Model - Struct with Codable, Identifiable, Sendable
+2. NoteServiceError - Custom error enum
+3. Property Wrappers - @Trimmed, @Clamped
+4. NoteCache Actor - Thread-safe caching
+5. NoteStorage Protocol - Dependency injection
+6. InMemoryStorage Actor - Protocol implementation
+7. MockNetworkService Actor - Simulated network
+8. NoteService Actor - Main business logic
+9. NotesViewModel - @MainActor UI state
+
+FEATURES:
+---------
+- CRUD operations (Create, Read, Update, Delete)
+- Async/await networking
+- Thread-safe state management
+- Caching with expiration
+- Search and filtering
+- Background syncing
+
+================================================================================
+2. CONCEPTS APPLIED
+================================================================================
+
+This exercise uses concepts from ALL previous sections:
+
+SECTION 1 - Variables & Constants:
+    let id: UUID           // Immutable identifier
+    var title: String      // Mutable content
+
+SECTION 2 - Optionals:
+    var lastSyncedAt: Date?
+    guard let note = try await getNote(id: id) else { ... }
+
+SECTION 3 - Value vs Reference Types:
+    struct Note { }        // Value type for data
+    actor NoteService { }  // Reference type for shared state
+
+SECTION 4 - Collections:
+    private var notes: [UUID: Note] = [:]
+    private var cachedNotes: [UUID: CacheEntry] = [:]
+
+SECTION 5 - Closures:
+    notes.filter { $0.value.title.contains(query) }
+
+SECTION 6 - Functions:
+    func createNote(title: String, content: String) async throws -> Note
+
+SECTION 7 - Control Flow:
+    guard !title.isEmpty else { throw NoteServiceError.invalidInput }
+    switch filter { case .all: ... case .favorites: ... }
+
+SECTION 8 - Enums:
+    enum NoteServiceError: LocalizedError { case notFound, invalidInput }
+
+SECTION 9 - Protocols:
+    protocol NoteStorage: Sendable { func save(_ notes: [Note]) async throws }
+
+SECTION 10 - Generics:
+    struct CacheEntry { var note: Note; var expiry: Date }
+
+SECTION 11 - Error Handling:
+    do { try await storage.save(notes) } catch { ... }
+
+SECTION 12 - Memory Management:
+    [weak self] in async closures
+
+SECTION 13 - Access Control:
+    private var notes: [UUID: Note]
+    public func createNote(...) async throws -> Note
+
+SECTION 14 - Extensions:
+    extension Note { var wordCount: Int { ... } }
+    extension Array where Element == Note { ... }
+
+SECTION 15 - Subscripts:
+    notes[id] = updatedNote
+
+SECTION 16 - Custom Operators:
+    infix operator ~= : ComparisonPrecedence
+    func ~= (pattern: String, note: Note) -> Bool
+
+SECTION 17 - Property Wrappers:
+    @Trimmed var title: String
+    @Clamped(0...5) var priority: Int
+
+SECTION 18 - Concurrency:
+    actor NoteService { }
+    @MainActor class NotesViewModel { }
+    async let ... = fetchNotes()
+
+SECTION 19 - Advanced Patterns:
+    lazy var searchIndex: SearchIndex = { ... }()
+
+================================================================================
+3. ARCHITECTURE EXPLANATION
+================================================================================
+
+LAYER 1: DATA MODEL
+-------------------
+    struct Note: Identifiable, Codable, Sendable, Equatable {
+        let id: UUID
+        var title: String
+        var content: String
+        var priority: Int
+        var isFavorite: Bool
+        let createdAt: Date
+        var updatedAt: Date
+    }
+
+Why these protocols?
+- Identifiable: SwiftUI List requirements
+- Codable: JSON serialization
+- Sendable: Thread-safe passing
+- Equatable: Comparison and change detection
+
+LAYER 2: STORAGE (Protocol + Implementation)
+--------------------------------------------
+    protocol NoteStorage: Sendable {
+        func save(_ notes: [Note]) async throws
+        func load() async throws -> [Note]
+    }
+    
+    actor InMemoryStorage: NoteStorage { ... }
+
+Why protocol?
+- Dependency injection
+- Easy testing with mock
+- Swap implementations (memory, file, CoreData)
+
+LAYER 3: SERVICE (Business Logic)
+---------------------------------
+    actor NoteService {
+        private var notes: [UUID: Note] = [:]
+        private let cache: NoteCache
+        private let storage: NoteStorage
+        private let network: MockNetworkService
+        
+        func createNote(...) async throws -> Note
+        func updateNote(...) async throws -> Note
+        func deleteNote(...) async throws
+        func searchNotes(...) async -> [Note]
+    }
+
+Why actor?
+- Thread-safe mutable state
+- Serialized access to notes dictionary
+- Safe async operations
+
+LAYER 4: VIEW MODEL (UI State)
+------------------------------
+    @MainActor
+    class NotesViewModel: ObservableObject {
+        @Published private(set) var notes: [Note] = []
+        @Published private(set) var isLoading = false
+        
+        private let service: NoteService
+        
+        func loadNotes() async { ... }
+        func createNote(...) async { ... }
+    }
+
+Why @MainActor?
+- All UI updates on main thread
+- @Published changes trigger SwiftUI updates
+- Safe to access from SwiftUI views
+
+================================================================================
+4. KEY IMPLEMENTATION DETAILS
+================================================================================
+
+PROPERTY WRAPPER - TRIMMED:
+---------------------------
+    @propertyWrapper
+    struct Trimmed: Sendable {
+        private var value: String = ""
+        
+        var wrappedValue: String {
+            get { value }
+            set { value = newValue.trimmingCharacters(in: .whitespacesAndNewlines) }
+        }
+    }
+
+Automatically trims whitespace from note titles and content.
+
+CACHE WITH EXPIRATION:
+----------------------
+    actor NoteCache {
+        private struct CacheEntry {
+            let note: Note
+            let expiresAt: Date
+        }
+        
+        private var entries: [UUID: CacheEntry] = [:]
+        private let ttl: TimeInterval = 300 // 5 minutes
+        
+        func get(_ id: UUID) -> Note? {
+            guard let entry = entries[id],
+                  entry.expiresAt > Date() else {
+                entries[id] = nil  // Expired
+                return nil
+            }
+            return entry.note
+        }
+    }
+
+CUSTOM PATTERN MATCHING OPERATOR:
+---------------------------------
+    infix operator ~= : ComparisonPrecedence
+    
+    func ~= (pattern: String, note: Note) -> Bool {
+        note.title.localizedCaseInsensitiveContains(pattern) ||
+        note.content.localizedCaseInsensitiveContains(pattern)
+    }
+    
+    // Usage in switch
+    switch note {
+    case "important": handleImportant(note)
+    case "todo": handleTodo(note)
+    default: break
+    }
+
+STRUCTURED CONCURRENCY - PARALLEL FETCH:
+----------------------------------------
+    func refreshAll() async throws {
+        async let localNotes = storage.load()
+        async let remoteNotes = network.fetchNotes()
+        
+        let (local, remote) = try await (localNotes, remoteNotes)
+        await mergeNotes(local: local, remote: remote)
+    }
+
+================================================================================
+5. TESTING YOUR UNDERSTANDING
+================================================================================
+
+After studying the code, answer these questions:
+
+Q1: Why is Note a struct but NoteService is an actor?
+
+Q2: What would happen if we used a class instead of actor for NoteService?
+
+Q3: Why do we need @MainActor on NotesViewModel?
+
+Q4: What's the benefit of the NoteStorage protocol vs direct implementation?
+
+Q5: Why is @Trimmed marked as Sendable?
+
+Q6: How does the cache prevent stale data?
+
+Q7: What happens if two async operations try to update the same note?
+
+ANSWERS:
+--------
+A1: Note is pure data (value semantics). NoteService manages mutable
+state that needs thread-safety (reference semantics with isolation).
+
+A2: Data races! Concurrent reads/writes would corrupt the notes dictionary.
+
+A3: To ensure all UI updates happen on the main thread. @Published
+properties must be modified from the main thread.
+
+A4: Allows swapping implementations (mock for tests, file storage for
+production) without changing NoteService code.
+
+A5: To be used safely within actors and across concurrency boundaries.
+
+A6: Each cache entry has an expiration time. Expired entries return nil.
+
+A7: Actor serializes access, so updates happen one at a time in order.
+
+================================================================================
+6. EXTENSION CHALLENGES
+================================================================================
+
+Try extending the system with these challenges:
+
+CHALLENGE 1: Add Tags
+---------------------
+Add a tags property to Note and implement:
+- func addTag(_ tag: String, to noteId: UUID)
+- func notesWithTag(_ tag: String) -> [Note]
+
+CHALLENGE 2: Add Undo Support
+-----------------------------
+Use the @Tracked property wrapper pattern to maintain history:
+- func undo() - Revert last change
+- func redo() - Redo undone change
+
+CHALLENGE 3: Add Full-Text Search
+---------------------------------
+Implement a search index that:
+- Indexes words from title and content
+- Returns notes ranked by relevance
+- Updates incrementally on note changes
+
+CHALLENGE 4: Add Sync Conflict Resolution
+-----------------------------------------
+When local and remote notes conflict:
+- Detect conflicts by comparing updatedAt
+- Implement merge strategies (local wins, remote wins, manual)
+- Track sync status per note
+
+CHALLENGE 5: Add Export/Import
+------------------------------
+Implement:
+- func exportToJSON() -> Data
+- func importFromJSON(_ data: Data) throws
+- Handle duplicate detection
+
+================================================================================
+                              END OF THEORY
+================================================================================
+

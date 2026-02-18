@@ -1,0 +1,520 @@
+================================================================================
+                         PROPERTY WRAPPERS IN SWIFT
+================================================================================
+
+TABLE OF CONTENTS
+-----------------
+1. Introduction - What Are Property Wrappers?
+2. Basic Syntax
+3. Property Wrappers with Configuration
+4. Projected Value ($)
+5. Common Property Wrappers
+6. Creating Custom Property Wrappers
+7. SwiftUI Property Wrappers
+8. Real-World iOS Examples
+9. Common Mistakes & Gotchas
+10. Interview Questions & Answers
+11. Quick Reference Cheat Sheet
+
+================================================================================
+1. INTRODUCTION - WHAT ARE PROPERTY WRAPPERS?
+================================================================================
+
+Property wrappers add a layer of separation between code that manages
+how a property is stored and code that defines the property.
+
+USE CASES:
+----------
+- Validation (clamping values to a range)
+- Transformation (trimming strings)
+- Persistence (UserDefaults storage)
+- Observation (publishing changes)
+- Thread safety (atomic access)
+- Lazy initialization
+
+THE PROBLEM:
+------------
+    // Without property wrapper - repetitive code
+    class Settings {
+        private var _volume: Int = 0
+        var volume: Int {
+            get { return _volume }
+            set { _volume = min(100, max(0, newValue)) }  // Clamped 0-100
+        }
+        
+        private var _brightness: Int = 50
+        var brightness: Int {
+            get { return _brightness }
+            set { _brightness = min(100, max(0, newValue)) }  // Same logic!
+        }
+    }
+
+THE SOLUTION:
+-------------
+    @propertyWrapper
+    struct Clamped {
+        var wrappedValue: Int {
+            didSet { wrappedValue = min(100, max(0, wrappedValue)) }
+        }
+        
+        init(wrappedValue: Int) {
+            self.wrappedValue = min(100, max(0, wrappedValue))
+        }
+    }
+    
+    class Settings {
+        @Clamped var volume: Int = 50
+        @Clamped var brightness: Int = 50
+    }
+
+================================================================================
+2. BASIC SYNTAX
+================================================================================
+
+DEFINING A PROPERTY WRAPPER:
+----------------------------
+    @propertyWrapper
+    struct Trimmed {
+        private var value: String = ""
+        
+        var wrappedValue: String {
+            get { value }
+            set { value = newValue.trimmingCharacters(in: .whitespaces) }
+        }
+        
+        init(wrappedValue: String) {
+            self.wrappedValue = wrappedValue  // Triggers setter
+        }
+    }
+
+USING A PROPERTY WRAPPER:
+-------------------------
+    struct User {
+        @Trimmed var name: String
+        @Trimmed var email: String
+    }
+    
+    var user = User(name: "  Aakash  ", email: " test@email.com ")
+    print(user.name)   // "Aakash" (trimmed)
+    print(user.email)  // "test@email.com" (trimmed)
+
+================================================================================
+3. PROPERTY WRAPPERS WITH CONFIGURATION
+================================================================================
+
+Property wrappers can accept configuration parameters.
+
+CLAMPED WITH RANGE:
+-------------------
+    @propertyWrapper
+    struct Clamped<Value: Comparable> {
+        var wrappedValue: Value {
+            didSet {
+                wrappedValue = min(max(wrappedValue, range.lowerBound), range.upperBound)
+            }
+        }
+        
+        private let range: ClosedRange<Value>
+        
+        init(wrappedValue: Value, _ range: ClosedRange<Value>) {
+            self.range = range
+            self.wrappedValue = min(max(wrappedValue, range.lowerBound), range.upperBound)
+        }
+    }
+    
+    struct Player {
+        @Clamped(0...100) var health: Int = 100
+        @Clamped(0...999) var score: Int = 0
+        @Clamped(1...50) var level: Int = 1
+    }
+    
+    var player = Player()
+    player.health = 150  // Clamped to 100
+    player.health = -10  // Clamped to 0
+
+VALIDATED WITH CLOSURE:
+-----------------------
+    @propertyWrapper
+    struct Validated<Value> {
+        private var value: Value
+        private let validator: (Value) -> Bool
+        private let defaultValue: Value
+        
+        var wrappedValue: Value {
+            get { value }
+            set {
+                if validator(newValue) {
+                    value = newValue
+                } else {
+                    value = defaultValue
+                }
+            }
+        }
+        
+        init(wrappedValue: Value, validator: @escaping (Value) -> Bool, default defaultValue: Value) {
+            self.validator = validator
+            self.defaultValue = defaultValue
+            self.value = validator(wrappedValue) ? wrappedValue : defaultValue
+        }
+    }
+
+================================================================================
+4. PROJECTED VALUE ($)
+================================================================================
+
+Property wrappers can expose additional functionality through a
+projected value, accessed with $ prefix.
+
+EXAMPLE WITH CHANGE TRACKING:
+-----------------------------
+    @propertyWrapper
+    struct Tracked<Value> {
+        private var value: Value
+        private var history: [Value] = []
+        
+        var wrappedValue: Value {
+            get { value }
+            set {
+                history.append(value)
+                value = newValue
+            }
+        }
+        
+        // Projected value - accessible via $
+        var projectedValue: [Value] {
+            history
+        }
+        
+        init(wrappedValue: Value) {
+            self.value = wrappedValue
+        }
+    }
+    
+    struct Document {
+        @Tracked var content: String = ""
+    }
+    
+    var doc = Document()
+    doc.content = "First"
+    doc.content = "Second"
+    doc.content = "Third"
+    
+    print(doc.content)   // "Third"
+    print(doc.$content)  // ["", "First", "Second"] (history via projected value)
+
+PUBLISHED (SwiftUI):
+--------------------
+    class ViewModel: ObservableObject {
+        @Published var count = 0
+    }
+    
+    // $count is a Publisher<Int, Never>
+    viewModel.$count.sink { print("New value: \($0)") }
+
+================================================================================
+5. COMMON PROPERTY WRAPPERS
+================================================================================
+
+@State (SwiftUI):
+-----------------
+    @State private var count = 0
+    // Stores value, triggers view update on change
+
+@Binding (SwiftUI):
+-------------------
+    @Binding var isOn: Bool
+    // Two-way connection to @State in parent
+
+@Published (Combine):
+---------------------
+    @Published var items: [Item] = []
+    // Publishes changes to subscribers
+
+@ObservedObject (SwiftUI):
+--------------------------
+    @ObservedObject var viewModel: ViewModel
+    // Observes external ObservableObject
+
+@EnvironmentObject (SwiftUI):
+-----------------------------
+    @EnvironmentObject var settings: Settings
+    // Reads from environment
+
+@AppStorage (SwiftUI):
+----------------------
+    @AppStorage("username") var username = ""
+    // Persists to UserDefaults
+
+@FetchRequest (Core Data + SwiftUI):
+------------------------------------
+    @FetchRequest(sortDescriptors: [])
+    var items: FetchedResults<Item>
+
+================================================================================
+6. CREATING CUSTOM PROPERTY WRAPPERS
+================================================================================
+
+USERDEFAULTS WRAPPER:
+---------------------
+    @propertyWrapper
+    struct UserDefault<Value> {
+        let key: String
+        let defaultValue: Value
+        let container: UserDefaults
+        
+        var wrappedValue: Value {
+            get {
+                container.object(forKey: key) as? Value ?? defaultValue
+            }
+            set {
+                container.set(newValue, forKey: key)
+            }
+        }
+        
+        init(wrappedValue: Value, key: String, container: UserDefaults = .standard) {
+            self.defaultValue = wrappedValue
+            self.key = key
+            self.container = container
+        }
+    }
+    
+    struct AppSettings {
+        @UserDefault(key: "isDarkMode") var isDarkMode = false
+        @UserDefault(key: "username") var username = ""
+        @UserDefault(key: "launchCount") var launchCount = 0
+    }
+
+ATOMIC WRAPPER (Thread Safety):
+-------------------------------
+    @propertyWrapper
+    class Atomic<Value> {
+        private var value: Value
+        private let lock = NSLock()
+        
+        var wrappedValue: Value {
+            get {
+                lock.lock()
+                defer { lock.unlock() }
+                return value
+            }
+            set {
+                lock.lock()
+                defer { lock.unlock() }
+                value = newValue
+            }
+        }
+        
+        init(wrappedValue: Value) {
+            self.value = wrappedValue
+        }
+    }
+
+LAZY RESETTABLE:
+----------------
+    @propertyWrapper
+    struct ResettableLazy<Value> {
+        private var value: Value?
+        private let initializer: () -> Value
+        
+        var wrappedValue: Value {
+            mutating get {
+                if value == nil {
+                    value = initializer()
+                }
+                return value!
+            }
+            set {
+                value = newValue
+            }
+        }
+        
+        var projectedValue: Self {
+            get { self }
+            set { self = newValue }
+        }
+        
+        mutating func reset() {
+            value = nil
+        }
+        
+        init(wrappedValue: @autoclosure @escaping () -> Value) {
+            self.initializer = wrappedValue
+        }
+    }
+
+================================================================================
+7. SWIFTUI PROPERTY WRAPPERS
+================================================================================
+
+OVERVIEW:
+---------
+    @State           - Local mutable state
+    @Binding         - Two-way reference to state
+    @Published       - Publish changes (Combine)
+    @ObservedObject  - Observe external object
+    @StateObject     - Own and observe object
+    @EnvironmentObject - Read from environment
+    @Environment     - Read environment values
+    @AppStorage      - UserDefaults persistence
+    @SceneStorage    - Scene-specific persistence
+
+WHEN TO USE WHICH:
+------------------
+    - Simple value owned by view → @State
+    - Pass value to child (two-way) → @Binding
+    - External object to observe → @ObservedObject
+    - Create and own object → @StateObject
+    - App-wide shared state → @EnvironmentObject
+    - UserDefaults value → @AppStorage
+
+================================================================================
+8. REAL-WORLD iOS EXAMPLES
+================================================================================
+
+EXAMPLE 1: EMAIL VALIDATION
+---------------------------
+    @propertyWrapper
+    struct Email {
+        private var value = ""
+        
+        var wrappedValue: String {
+            get { value }
+            set {
+                let pattern = #"^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$"#
+                if newValue.range(of: pattern, options: .regularExpression) != nil {
+                    value = newValue
+                }
+            }
+        }
+        
+        var projectedValue: Bool {  // isValid
+            !value.isEmpty
+        }
+        
+        init(wrappedValue: String) {
+            self.wrappedValue = wrappedValue
+        }
+    }
+
+EXAMPLE 2: CAPITALIZED NAME
+---------------------------
+    @propertyWrapper
+    struct Capitalized {
+        private var value = ""
+        
+        var wrappedValue: String {
+            get { value }
+            set { value = newValue.capitalized }
+        }
+        
+        init(wrappedValue: String) {
+            self.wrappedValue = wrappedValue
+        }
+    }
+
+================================================================================
+9. COMMON MISTAKES & GOTCHAS
+================================================================================
+
+MISTAKE 1: Forgetting init(wrappedValue:)
+-----------------------------------------
+    @propertyWrapper
+    struct Wrapper {
+        var wrappedValue: Int  // No initializer!
+    }
+    
+    @Wrapper var value = 5  // ❌ Error
+
+MISTAKE 2: Not handling initial value in setter
+-----------------------------------------------
+    @propertyWrapper
+    struct Clamped {
+        var wrappedValue: Int {
+            didSet { wrappedValue = min(100, max(0, wrappedValue)) }
+        }
+        
+        init(wrappedValue: Int) {
+            self.wrappedValue = wrappedValue  // didSet NOT called in init!
+        }
+    }
+    
+    @Clamped var value = 150  // Still 150!
+    
+    // Fix: Clamp in init
+    init(wrappedValue: Int) {
+        self.wrappedValue = min(100, max(0, wrappedValue))
+    }
+
+================================================================================
+10. INTERVIEW QUESTIONS & ANSWERS
+================================================================================
+
+Q1: What is a property wrapper?
+-------------------------------
+A: A property wrapper adds a layer of separation between property storage
+and property definition. It encapsulates reusable logic like validation,
+transformation, or persistence that can be applied to multiple properties.
+
+Q2: What is wrappedValue?
+-------------------------
+A: wrappedValue is the required property that defines what value the
+wrapped property appears to have. Getting/setting the wrapped property
+actually accesses the wrappedValue of the property wrapper.
+
+Q3: What is projectedValue and how do you access it?
+----------------------------------------------------
+A: projectedValue is an optional additional value exposed by the wrapper,
+accessed using the $ prefix. It's commonly used for publishers (@Published),
+bindings (@State), or additional functionality (validation status).
+
+Q4: Can property wrappers have parameters?
+------------------------------------------
+A: Yes. Property wrappers can accept parameters in their initializer.
+Example: @Clamped(0...100) var volume = 50 where the range is a parameter.
+
+================================================================================
+11. QUICK REFERENCE CHEAT SHEET
+================================================================================
+
+BASIC STRUCTURE:
+    @propertyWrapper
+    struct Wrapper {
+        var wrappedValue: Type {
+            get { ... }
+            set { ... }
+        }
+        
+        init(wrappedValue: Type) {
+            self.wrappedValue = wrappedValue
+        }
+    }
+
+WITH PROJECTED VALUE:
+    @propertyWrapper
+    struct Wrapper {
+        var wrappedValue: Type
+        var projectedValue: OtherType { ... }
+    }
+    
+    @Wrapper var prop: Type
+    prop        // wrappedValue
+    $prop       // projectedValue
+
+WITH PARAMETERS:
+    init(wrappedValue: Type, param: Param)
+    
+    @Wrapper(param: value) var prop = initialValue
+
+SWIFTUI WRAPPERS:
+    @State           - Local state
+    @Binding         - Two-way reference
+    @Published       - Publish changes
+    @ObservedObject  - Observe object
+    @StateObject     - Own object
+    @EnvironmentObject - Environment
+    @AppStorage      - UserDefaults
+
+================================================================================
+                              END OF THEORY
+================================================================================
+

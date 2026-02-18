@@ -1,0 +1,659 @@
+================================================================================
+                            CLOSURES IN SWIFT
+================================================================================
+
+TABLE OF CONTENTS
+-----------------
+1. Introduction - What Are Closures?
+2. Closure Syntax Evolution
+3. Trailing Closure Syntax
+4. Capturing Values
+5. Closures Are Reference Types
+6. @escaping Closures
+7. @autoclosure
+8. Closures in iOS Development
+9. Memory Management with Closures
+10. Common Patterns
+11. Common Mistakes & Gotchas
+12. Interview Questions & Answers
+13. Quick Reference Cheat Sheet
+
+================================================================================
+1. INTRODUCTION - WHAT ARE CLOSURES?
+================================================================================
+
+Closures are self-contained blocks of functionality that can be passed around
+and used in your code. They're like functions, but:
+- They can be stored in variables
+- They can be passed as arguments
+- They can capture and store references to variables from surrounding context
+
+THE THREE FORMS OF CLOSURES:
+----------------------------
+1. Global functions - have a name, don't capture values
+2. Nested functions - have a name, capture from enclosing function
+3. Closure expressions - unnamed, capture from surrounding context
+
+REAL-WORLD ANALOGY:
+-------------------
+Think of a closure as a sticky note with instructions that you can hand to
+someone else. The note not only has the instructions but also remembers any
+context it needs (like "use MY calculator" not just "use A calculator").
+
+THE BASIC CLOSURE TYPE:
+-----------------------
+    (Parameters) -> ReturnType
+    
+    Examples:
+    () -> Void              // No parameters, no return
+    (Int) -> Int            // Takes Int, returns Int
+    (Int, Int) -> Int       // Takes two Ints, returns Int
+    (String) -> Bool        // Takes String, returns Bool
+    () -> String            // No parameters, returns String
+
+================================================================================
+2. CLOSURE SYNTAX EVOLUTION
+================================================================================
+
+Swift allows progressively simpler closure syntax. Understanding this evolution
+helps you read others' code and write cleaner code yourself.
+
+FULL SYNTAX (Explicit Everything):
+----------------------------------
+    let add: (Int, Int) -> Int = { (a: Int, b: Int) -> Int in
+        return a + b
+    }
+
+STEP 1 - Infer Parameter Types (from type annotation):
+------------------------------------------------------
+    let add: (Int, Int) -> Int = { (a, b) -> Int in
+        return a + b
+    }
+
+STEP 2 - Infer Return Type:
+---------------------------
+    let add: (Int, Int) -> Int = { (a, b) in
+        return a + b
+    }
+
+STEP 3 - Implicit Return (single expression):
+---------------------------------------------
+    let add: (Int, Int) -> Int = { (a, b) in a + b }
+
+STEP 4 - Shorthand Argument Names ($0, $1, ...):
+------------------------------------------------
+    let add: (Int, Int) -> Int = { $0 + $1 }
+
+STEP 5 - Operator as Closure (when types match):
+------------------------------------------------
+    let add: (Int, Int) -> Int = (+)
+
+ALL FIVE ARE EQUIVALENT!
+------------------------
+Choose based on clarity. Shorter isn't always better.
+$0, $1 work well for simple operations; named parameters help in complex ones.
+
+WHEN TO USE WHICH:
+------------------
+- Full syntax: Complex logic, multiple statements
+- Named parameters: When meaning isn't obvious from context
+- Shorthand ($0, $1): Simple, obvious transformations
+- Operator: When the operation is literally just the operator
+
+================================================================================
+3. TRAILING CLOSURE SYNTAX
+================================================================================
+
+When a closure is the LAST parameter of a function, you can write it
+outside the parentheses. This is called "trailing closure syntax."
+
+WITHOUT TRAILING CLOSURE:
+-------------------------
+    let doubled = numbers.map({ $0 * 2 })
+
+WITH TRAILING CLOSURE (Preferred):
+----------------------------------
+    let doubled = numbers.map { $0 * 2 }
+
+When the closure is the ONLY parameter, you can omit the parentheses entirely.
+
+MULTIPLE TRAILING CLOSURES (Swift 5.3+):
+----------------------------------------
+When a function has multiple closure parameters, you can use multiple
+trailing closures:
+
+    func fetch(
+        onSuccess: (Data) -> Void,
+        onFailure: (Error) -> Void
+    ) { ... }
+    
+    // Multiple trailing closures
+    fetch { data in
+        print("Success: \(data)")
+    } onFailure: { error in
+        print("Error: \(error)")
+    }
+
+WHY THIS MATTERS IN iOS:
+------------------------
+Many iOS APIs use trailing closures:
+- UIView.animate { }
+- URLSession.dataTask { }
+- DispatchQueue.async { }
+
+================================================================================
+4. CAPTURING VALUES
+================================================================================
+
+Closures can "capture" and store references to variables and constants
+from the surrounding context where they're defined. This is called "closing
+over" those values - hence the name "closure."
+
+BASIC CAPTURE:
+--------------
+    func makeCounter() -> () -> Int {
+        var count = 0  // Local variable
+        
+        let increment: () -> Int = {
+            count += 1   // Captures 'count' from enclosing scope
+            return count
+        }
+        
+        return increment  // Returns the closure
+    }
+    
+    let counter = makeCounter()
+    counter()  // 1
+    counter()  // 2
+    counter()  // 3 - count persists!
+
+Even though `count` was a local variable in `makeCounter()`, the closure
+keeps it alive and maintains its value between calls.
+
+EACH CLOSURE GETS ITS OWN CAPTURED STATE:
+-----------------------------------------
+    let counter1 = makeCounter()
+    let counter2 = makeCounter()
+    
+    counter1()  // 1
+    counter1()  // 2
+    counter2()  // 1 - Independent!
+    counter1()  // 3
+
+CAPTURING BY REFERENCE:
+-----------------------
+Closures capture variables BY REFERENCE, not by value:
+
+    var x = 10
+    let printX = { print(x) }
+    
+    x = 20
+    printX()  // Prints 20, not 10!
+
+CAPTURE LIST - Controlling Capture:
+-----------------------------------
+Use capture lists to specify HOW variables are captured:
+
+    var x = 10
+    
+    // Capture by value (makes a copy)
+    let captureByValue = { [x] in
+        print(x)  // Uses captured copy
+    }
+    
+    x = 20
+    captureByValue()  // Prints 10 (the captured value)
+
+================================================================================
+5. CLOSURES ARE REFERENCE TYPES
+================================================================================
+
+Unlike structs and enums, closures are REFERENCE types. When you assign
+a closure to multiple variables, they all reference the same closure.
+
+DEMONSTRATION:
+--------------
+    let counter1 = makeCounter()
+    let alsoCounter1 = counter1  // Same closure!
+    
+    counter1()      // 1
+    alsoCounter1()  // 2 - Same counter!
+    counter1()      // 3
+
+Both `counter1` and `alsoCounter1` refer to the same closure instance
+with the same captured state.
+
+================================================================================
+6. @escaping CLOSURES
+================================================================================
+
+By default, closures passed to functions are "non-escaping" - they're
+called before the function returns. @escaping marks closures that might
+be called AFTER the function returns.
+
+NON-ESCAPING (Default):
+-----------------------
+    func doSomething(completion: () -> Void) {
+        completion()  // Called immediately, before function returns
+    }
+
+ESCAPING (@escaping required):
+------------------------------
+    class NetworkManager {
+        var pendingCompletions: [() -> Void] = []
+        
+        // Must mark @escaping because we store the closure
+        func queueRequest(completion: @escaping () -> Void) {
+            pendingCompletions.append(completion)
+        }
+    }
+
+WHEN @escaping IS REQUIRED:
+---------------------------
+1. Closure is stored in a property
+2. Closure is passed to async operation
+3. Closure is captured by another escaping closure
+4. Closure is returned from the function
+
+COMMON @escaping SCENARIOS:
+---------------------------
+    // Async network call
+    func fetchData(completion: @escaping (Data?) -> Void) {
+        DispatchQueue.global().async {
+            // ... network request ...
+            DispatchQueue.main.async {
+                completion(data)  // Called much later!
+            }
+        }
+    }
+
+SELF REQUIREMENT:
+-----------------
+In @escaping closures, you must use `self` explicitly when accessing
+instance properties or methods:
+
+    class DataLoader {
+        var data: Data?
+        
+        func load() {
+            fetchData { [weak self] result in
+                self?.data = result  // Must use self explicitly
+            }
+        }
+    }
+
+================================================================================
+7. @autoclosure
+================================================================================
+
+@autoclosure automatically wraps an expression in a closure. This enables
+lazy evaluation - the expression isn't evaluated unless the closure is called.
+
+WITHOUT @autoclosure:
+---------------------
+    func log(condition: Bool, message: () -> String) {
+        if condition {
+            print(message())
+        }
+    }
+    
+    log(condition: true, message: { "Error occurred" })
+
+WITH @autoclosure:
+------------------
+    func log(condition: Bool, message: @autoclosure () -> String) {
+        if condition {
+            print(message())
+        }
+    }
+    
+    log(condition: true, message: "Error occurred")  // Cleaner!
+
+LAZY EVALUATION BENEFIT:
+------------------------
+    func expensiveOperation() -> String {
+        print("Computing...")  // Side effect for demonstration
+        return "Result"
+    }
+    
+    log(condition: false, message: expensiveOperation())
+    // "Computing..." is NOT printed! The expression wasn't evaluated.
+
+STANDARD LIBRARY USES:
+----------------------
+- assert(_:_:) - Message only evaluated if assertion fails
+- precondition(_:_:) - Same
+- ?? (nil coalescing) - Default only evaluated if left side is nil
+
+================================================================================
+8. CLOSURES IN iOS DEVELOPMENT
+================================================================================
+
+Closures are everywhere in iOS development. Understanding common patterns
+is essential.
+
+PATTERN 1: Completion Handlers
+------------------------------
+    func fetchUser(id: String, completion: @escaping (Result<User, Error>) -> Void) {
+        // Make network request
+        URLSession.shared.dataTask(with: url) { data, response, error in
+            if let error = error {
+                completion(.failure(error))
+                return
+            }
+            
+            guard let user = decode(data) else {
+                completion(.failure(DecodingError.failed))
+                return
+            }
+            
+            completion(.success(user))
+        }.resume()
+    }
+    
+    // Usage
+    fetchUser(id: "123") { result in
+        switch result {
+        case .success(let user):
+            print("Got user: \(user.name)")
+        case .failure(let error):
+            print("Error: \(error)")
+        }
+    }
+
+PATTERN 2: Configuration Closures
+---------------------------------
+    let label = UILabel().then {
+        $0.text = "Hello"
+        $0.font = .boldSystemFont(ofSize: 20)
+        $0.textColor = .blue
+    }
+
+PATTERN 3: Animation Closures
+-----------------------------
+    UIView.animate(withDuration: 0.3) {
+        view.alpha = 0
+    } completion: { finished in
+        view.removeFromSuperview()
+    }
+
+PATTERN 4: GCD (Grand Central Dispatch)
+---------------------------------------
+    DispatchQueue.main.async {
+        self.updateUI()
+    }
+    
+    DispatchQueue.global().async {
+        let result = self.heavyComputation()
+        DispatchQueue.main.async {
+            self.display(result)
+        }
+    }
+
+PATTERN 5: Collection Operations
+--------------------------------
+    let adults = users
+        .filter { $0.age >= 18 }
+        .sorted { $0.name < $1.name }
+        .map { $0.name }
+
+================================================================================
+9. MEMORY MANAGEMENT WITH CLOSURES
+================================================================================
+
+Closures capture variables by reference, which can create reference cycles
+(memory leaks). Understanding capture lists is crucial.
+
+THE PROBLEM - RETAIN CYCLE:
+---------------------------
+    class ViewController {
+        var onButtonTap: (() -> Void)?
+        
+        func setupButton() {
+            onButtonTap = {
+                self.handleTap()  // Strong reference to self!
+            }
+        }
+        // ViewController holds onButtonTap
+        // onButtonTap holds ViewController
+        // Neither can be deallocated!
+    }
+
+THE SOLUTION - WEAK/UNOWNED:
+----------------------------
+    func setupButton() {
+        onButtonTap = { [weak self] in
+            self?.handleTap()  // Weak reference - no cycle
+        }
+    }
+
+WEAK vs UNOWNED:
+----------------
+- [weak self]: Reference becomes nil if object is deallocated
+  - self becomes optional (self?)
+  - Use when closure might outlive the object
+  
+- [unowned self]: Assumes object is always valid
+  - self is NOT optional
+  - Crashes if object is deallocated
+  - Use only when closure definitely won't outlive object
+
+CAPTURE LIST SYNTAX:
+--------------------
+    { [capture1, capture2] (parameters) -> ReturnType in
+        // body
+    }
+    
+    Examples:
+    { [weak self] in ... }
+    { [unowned self] in ... }
+    { [weak self, weak delegate] in ... }
+    { [value = someExpression] in ... }
+
+================================================================================
+10. COMMON PATTERNS
+================================================================================
+
+PATTERN: Callback/Delegate Alternative
+--------------------------------------
+    class ImageLoader {
+        func load(url: URL, completion: @escaping (UIImage?) -> Void) {
+            // Load image async
+            completion(image)
+        }
+    }
+
+PATTERN: Builder/Configuration
+------------------------------
+    struct AlertBuilder {
+        var title: String = ""
+        var message: String = ""
+        
+        func with(title: String) -> AlertBuilder {
+            var copy = self
+            copy.title = title
+            return copy
+        }
+        
+        func build(_ configure: (UIAlertController) -> Void) -> UIAlertController {
+            let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
+            configure(alert)
+            return alert
+        }
+    }
+
+PATTERN: Lazy Initialization
+----------------------------
+    lazy var expensiveResource: Resource = {
+        let resource = Resource()
+        resource.configure()
+        return resource
+    }()
+
+PATTERN: Property Observer Equivalent
+-------------------------------------
+    var onValueChanged: ((Int) -> Void)?
+    
+    var value: Int = 0 {
+        didSet {
+            onValueChanged?(value)
+        }
+    }
+
+================================================================================
+11. COMMON MISTAKES & GOTCHAS
+================================================================================
+
+MISTAKE 1: Forgetting [weak self] in escaping closures
+------------------------------------------------------
+    // ❌ Memory leak
+    fetchData { data in
+        self.process(data)
+    }
+    
+    // ✅ Correct
+    fetchData { [weak self] data in
+        self?.process(data)
+    }
+
+MISTAKE 2: Capturing mutable state unexpectedly
+-----------------------------------------------
+    var count = 0
+    let closures = (0..<5).map { _ in { count += 1; print(count) } }
+    closures.forEach { $0() }  // Prints 1, 2, 3, 4, 5 - shared count!
+    
+    // To capture current value:
+    let closures = (0..<5).map { i in { [i] in print(i) } }
+
+MISTAKE 3: Using unowned when weak is appropriate
+-------------------------------------------------
+    // ❌ Crashes if self is deallocated
+    { [unowned self] in self.doSomething() }
+    
+    // ✅ Safe
+    { [weak self] in self?.doSomething() }
+
+MISTAKE 4: Forgetting @escaping
+-------------------------------
+    class Manager {
+        var handlers: [() -> Void] = []
+        
+        // ❌ Won't compile - storing requires @escaping
+        func add(handler: () -> Void) {
+            handlers.append(handler)
+        }
+        
+        // ✅ Correct
+        func add(handler: @escaping () -> Void) {
+            handlers.append(handler)
+        }
+    }
+
+================================================================================
+12. INTERVIEW QUESTIONS & ANSWERS
+================================================================================
+
+Q1: What is a closure in Swift?
+-------------------------------
+A: A closure is a self-contained block of functionality that can be passed
+around and used in your code. Unlike functions, closures can capture and
+store references to variables from the surrounding context where they're
+defined. This is called "closing over" those values.
+
+Q2: What's the difference between @escaping and non-escaping closures?
+----------------------------------------------------------------------
+A: Non-escaping closures (default) are called within the function's scope
+and don't outlive it. @escaping closures can be stored and called after the
+function returns. You must mark closures as @escaping when storing them in
+properties, passing to async operations, or returning them from functions.
+
+Q3: What is a capture list and why would you use one?
+-----------------------------------------------------
+A: A capture list [weak self, value = x] specifies how external variables
+are captured. It's primarily used to:
+- Prevent retain cycles by using [weak self] or [unowned self]
+- Capture values by copy instead of reference [x]
+- Give captured values different names [newName = oldName]
+
+Q4: When would you use [weak self] vs [unowned self]?
+-----------------------------------------------------
+A: Use [weak self] when the closure might outlive the object - self becomes
+optional and must be unwrapped. Use [unowned self] only when you're certain
+the closure will never be called after the object is deallocated - it crashes
+otherwise. When in doubt, use [weak self].
+
+Q5: What is @autoclosure and when is it useful?
+-----------------------------------------------
+A: @autoclosure automatically wraps an expression in a closure, enabling
+lazy evaluation. The expression isn't evaluated unless the closure is called.
+It's useful for logging (avoid expensive message generation if log level is
+disabled), assertions (message only built on failure), and default values
+(like ?? operator).
+
+Q6: Why are closures reference types?
+-------------------------------------
+A: Closures are reference types because they capture and maintain state
+from their surrounding context. Multiple references to the same closure
+share the same captured state. This enables patterns like counters and
+callbacks but requires careful memory management.
+
+Q7: Explain trailing closure syntax.
+------------------------------------
+A: When a closure is the last parameter of a function, it can be written
+outside the parentheses. If it's the only parameter, parentheses can be
+omitted entirely. This improves readability, especially for control-flow-like
+operations: array.map { $0 * 2 }
+
+================================================================================
+13. QUICK REFERENCE CHEAT SHEET
+================================================================================
+
+CLOSURE TYPE:
+    (Parameters) -> ReturnType
+    () -> Void
+    (Int, Int) -> Int
+
+SYNTAX FORMS:
+    { (a: Int, b: Int) -> Int in return a + b }
+    { a, b in a + b }
+    { $0 + $1 }
+    (+)
+
+TRAILING CLOSURE:
+    array.map { $0 * 2 }
+    
+    fetch { data in
+        // ...
+    } onError: { error in
+        // ...
+    }
+
+CAPTURE LIST:
+    { [weak self] in self?.method() }
+    { [unowned self] in self.method() }
+    { [value = expression] in use(value) }
+
+@escaping:
+    func async(completion: @escaping () -> Void) {
+        DispatchQueue.main.async {
+            completion()
+        }
+    }
+
+@autoclosure:
+    func assert(_ condition: @autoclosure () -> Bool) {
+        if !condition() { crash() }
+    }
+
+HIGHER-ORDER FUNCTIONS:
+    .map { }
+    .filter { }
+    .reduce(initial) { }
+    .compactMap { }
+    .sorted { }
+    .forEach { }
+
+================================================================================
+                              END OF THEORY
+================================================================================
+

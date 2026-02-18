@@ -1,0 +1,580 @@
+================================================================================
+                         CONCURRENCY IN SWIFT
+================================================================================
+
+TABLE OF CONTENTS
+-----------------
+1. Introduction - Modern Swift Concurrency
+2. async/await Basics
+3. Task and Task Groups
+4. Actors
+5. @MainActor
+6. Sendable
+7. AsyncSequence and AsyncStream
+8. Structured Concurrency
+9. Bridging with Callbacks
+10. Real-World iOS Examples
+11. Common Mistakes & Gotchas
+12. Interview Questions & Answers
+13. Quick Reference Cheat Sheet
+
+================================================================================
+1. INTRODUCTION - MODERN SWIFT CONCURRENCY
+================================================================================
+
+Swift 5.5+ introduced structured concurrency with async/await, actors,
+and more. This replaces callback-based patterns with cleaner, safer code.
+
+OLD WAY (Callbacks):
+--------------------
+    func fetchUser(id: String, completion: @escaping (Result<User, Error>) -> Void) {
+        URLSession.shared.dataTask(with: url) { data, response, error in
+            if let error = error {
+                completion(.failure(error))
+                return
+            }
+            // Parse data...
+            completion(.success(user))
+        }.resume()
+    }
+    
+    // Usage - callback hell
+    fetchUser(id: "123") { result in
+        switch result {
+        case .success(let user):
+            fetchPosts(for: user.id) { result in
+                // More nesting...
+            }
+        case .failure(let error):
+            // Handle error
+        }
+    }
+
+NEW WAY (async/await):
+----------------------
+    func fetchUser(id: String) async throws -> User {
+        let (data, _) = try await URLSession.shared.data(from: url)
+        return try JSONDecoder().decode(User.self, from: data)
+    }
+    
+    // Usage - clean, linear
+    do {
+        let user = try await fetchUser(id: "123")
+        let posts = try await fetchPosts(for: user.id)
+        display(posts)
+    } catch {
+        handle(error)
+    }
+
+================================================================================
+2. async/await BASICS
+================================================================================
+
+MARKING FUNCTIONS:
+------------------
+    // Async function that can suspend
+    func fetchData() async -> Data { }
+    
+    // Async function that can throw
+    func fetchUser() async throws -> User { }
+
+CALLING ASYNC FUNCTIONS:
+------------------------
+    let data = await fetchData()
+    let user = try await fetchUser()  // With error handling
+
+ASYNC PROPERTIES:
+-----------------
+    struct RemoteFile {
+        let url: URL
+        
+        var contents: String {
+            get async throws {
+                let (data, _) = try await URLSession.shared.data(from: url)
+                return String(data: data, encoding: .utf8) ?? ""
+            }
+        }
+    }
+
+ASYNC CLOSURES:
+---------------
+    let closure: () async -> Int = {
+        await someAsyncFunction()
+    }
+
+================================================================================
+3. TASK AND TASK GROUPS
+================================================================================
+
+TASK - CREATING ASYNC CONTEXT:
+------------------------------
+    // Start async work from sync context
+    Task {
+        do {
+            let user = try await fetchUser(id: "123")
+            print(user.name)
+        } catch {
+            print("Error: \(error)")
+        }
+    }
+
+TASK PRIORITY:
+--------------
+    Task(priority: .high) {
+        await importantWork()
+    }
+    
+    Task(priority: .background) {
+        await backgroundWork()
+    }
+
+TASK CANCELLATION:
+------------------
+    let task = Task {
+        for i in 0..<1000 {
+            // Check for cancellation
+            try Task.checkCancellation()
+            // Or: if Task.isCancelled { return }
+            await process(i)
+        }
+    }
+    
+    // Cancel the task
+    task.cancel()
+
+ASYNC LET - PARALLEL EXECUTION:
+-------------------------------
+    func fetchAllData() async throws -> (User, [Post], [Comment]) {
+        async let user = fetchUser()
+        async let posts = fetchPosts()
+        async let comments = fetchComments()
+        
+        // All three run in parallel, await all
+        return try await (user, posts, comments)
+    }
+
+TASK GROUPS:
+------------
+    func fetchAllUsers(ids: [String]) async throws -> [User] {
+        try await withThrowingTaskGroup(of: User.self) { group in
+            for id in ids {
+                group.addTask {
+                    try await fetchUser(id: id)
+                }
+            }
+            
+            var users: [User] = []
+            for try await user in group {
+                users.append(user)
+            }
+            return users
+        }
+    }
+
+================================================================================
+4. ACTORS
+================================================================================
+
+Actors provide thread-safe mutable state. They automatically serialize
+access to their mutable state.
+
+BASIC ACTOR:
+------------
+    actor Counter {
+        private var count = 0
+        
+        func increment() {
+            count += 1
+        }
+        
+        func getCount() -> Int {
+            count
+        }
+    }
+    
+    // Usage - requires await from outside
+    let counter = Counter()
+    await counter.increment()
+    print(await counter.getCount())
+
+WHY ACTORS?
+-----------
+Without actors, concurrent access causes data races:
+
+    // ❌ Unsafe - data race
+    class UnsafeCounter {
+        var count = 0
+        func increment() { count += 1 }
+    }
+    
+    // ✅ Safe - actor serializes access
+    actor SafeCounter {
+        var count = 0
+        func increment() { count += 1 }
+    }
+
+nonisolated METHODS:
+--------------------
+    actor DataStore {
+        let id: String  // Immutable - safe
+        var data: [String] = []
+        
+        // Can be called without await (no mutable state)
+        nonisolated var storeID: String {
+            id
+        }
+        
+        // Requires await
+        func addItem(_ item: String) {
+            data.append(item)
+        }
+    }
+
+================================================================================
+5. @MainActor
+================================================================================
+
+@MainActor ensures code runs on the main thread - essential for UI updates.
+
+ON METHODS:
+-----------
+    class ViewModel {
+        @MainActor
+        func updateUI() {
+            // Guaranteed to run on main thread
+        }
+    }
+
+ON CLASSES:
+-----------
+    @MainActor
+    class ViewController {
+        var items: [Item] = []  // All access on main thread
+        
+        func refresh() {
+            // This whole class runs on main thread
+        }
+    }
+
+SWITCHING TO MAIN ACTOR:
+------------------------
+    func fetchAndDisplay() async {
+        let data = await fetchData()  // Background
+        
+        await MainActor.run {
+            self.display(data)  // Main thread
+        }
+    }
+
+================================================================================
+6. SENDABLE
+================================================================================
+
+Sendable marks types that are safe to pass across concurrency boundaries.
+
+AUTOMATICALLY SENDABLE:
+-----------------------
+- Value types (structs, enums) with Sendable properties
+- Actors
+- Final classes with immutable Sendable properties
+
+MARKING SENDABLE:
+-----------------
+    // Struct with Sendable properties - auto conforms
+    struct Point: Sendable {
+        var x: Double
+        var y: Double
+    }
+    
+    // Final class with immutable properties
+    final class ImmutableData: Sendable {
+        let value: Int
+        init(value: Int) { self.value = value }
+    }
+
+@unchecked Sendable:
+--------------------
+    // For types you know are safe but compiler can't verify
+    class SynchronizedData: @unchecked Sendable {
+        private let lock = NSLock()
+        private var data: [String] = []
+        
+        func add(_ item: String) {
+            lock.lock()
+            defer { lock.unlock() }
+            data.append(item)
+        }
+    }
+
+================================================================================
+7. ASYNCSEQUENCE AND ASYNCSTREAM
+================================================================================
+
+AsyncSequence is like Sequence but produces values asynchronously.
+
+USING AsyncSequence:
+--------------------
+    for await line in url.lines {
+        print(line)
+    }
+    
+    // With map
+    let uppercased = url.lines.map { $0.uppercased() }
+    for try await line in uppercased {
+        print(line)
+    }
+
+CREATING AsyncStream:
+---------------------
+    func numberStream() -> AsyncStream<Int> {
+        AsyncStream { continuation in
+            for i in 1...10 {
+                continuation.yield(i)
+            }
+            continuation.finish()
+        }
+    }
+    
+    for await number in numberStream() {
+        print(number)
+    }
+
+================================================================================
+8. STRUCTURED CONCURRENCY
+================================================================================
+
+Swift's concurrency is "structured" - child tasks are bound to parent scope.
+
+PRINCIPLES:
+-----------
+1. Child tasks can't outlive parent
+2. Cancellation propagates to children
+3. Errors propagate up
+
+EXAMPLE:
+--------
+    func processAll() async throws {
+        try await withThrowingTaskGroup(of: Void.self) { group in
+            group.addTask { try await processA() }
+            group.addTask { try await processB() }
+            group.addTask { try await processC() }
+            
+            // If any throws, all are cancelled
+            try await group.waitForAll()
+        }
+        // When we exit, all child tasks are complete
+    }
+
+================================================================================
+9. BRIDGING WITH CALLBACKS
+================================================================================
+
+WRAPPING CALLBACK APIs:
+-----------------------
+    func fetchData(url: URL) async throws -> Data {
+        try await withCheckedThrowingContinuation { continuation in
+            URLSession.shared.dataTask(with: url) { data, response, error in
+                if let error = error {
+                    continuation.resume(throwing: error)
+                    return
+                }
+                guard let data = data else {
+                    continuation.resume(throwing: URLError(.badServerResponse))
+                    return
+                }
+                continuation.resume(returning: data)
+            }.resume()
+        }
+    }
+
+SAFE CONTINUATION:
+------------------
+    // withCheckedContinuation - runtime checks (development)
+    // withUnsafeContinuation - no checks (production, faster)
+
+RULES:
+------
+- Must resume exactly ONCE
+- Resuming twice crashes
+- Not resuming hangs forever
+
+================================================================================
+10. REAL-WORLD iOS EXAMPLES
+================================================================================
+
+EXAMPLE 1: VIEW MODEL
+---------------------
+    @MainActor
+    class UserListViewModel: ObservableObject {
+        @Published private(set) var users: [User] = []
+        @Published private(set) var isLoading = false
+        @Published private(set) var error: Error?
+        
+        func loadUsers() async {
+            isLoading = true
+            defer { isLoading = false }
+            
+            do {
+                users = try await APIClient.shared.fetchUsers()
+            } catch {
+                self.error = error
+            }
+        }
+    }
+
+EXAMPLE 2: PARALLEL IMAGE LOADING
+---------------------------------
+    func loadImages(urls: [URL]) async -> [URL: UIImage] {
+        await withTaskGroup(of: (URL, UIImage?).self) { group in
+            for url in urls {
+                group.addTask {
+                    let image = try? await loadImage(from: url)
+                    return (url, image)
+                }
+            }
+            
+            var results: [URL: UIImage] = [:]
+            for await (url, image) in group {
+                if let image = image {
+                    results[url] = image
+                }
+            }
+            return results
+        }
+    }
+
+EXAMPLE 3: NETWORK RETRY
+------------------------
+    func fetchWithRetry<T>(maxAttempts: Int = 3, operation: () async throws -> T) async throws -> T {
+        var attempts = 0
+        while true {
+            attempts += 1
+            do {
+                return try await operation()
+            } catch {
+                if attempts >= maxAttempts {
+                    throw error
+                }
+                try await Task.sleep(nanoseconds: UInt64(pow(2.0, Double(attempts))) * 1_000_000_000)
+            }
+        }
+    }
+
+================================================================================
+11. COMMON MISTAKES & GOTCHAS
+================================================================================
+
+MISTAKE 1: Forgetting await
+---------------------------
+    // ❌ Compiler error
+    let user = fetchUser()  // Missing await
+    
+    // ✅ Correct
+    let user = await fetchUser()
+
+MISTAKE 2: Blocking main thread
+-------------------------------
+    // ❌ Don't use sync waits
+    Task {
+        Thread.sleep(forTimeInterval: 5)  // Blocks!
+    }
+    
+    // ✅ Use async sleep
+    Task {
+        try await Task.sleep(nanoseconds: 5_000_000_000)
+    }
+
+MISTAKE 3: Not updating UI on main actor
+----------------------------------------
+    // ❌ Might not be on main thread
+    Task {
+        let data = await fetchData()
+        self.label.text = data  // Dangerous!
+    }
+    
+    // ✅ Use MainActor
+    Task { @MainActor in
+        let data = await fetchData()
+        self.label.text = data
+    }
+
+================================================================================
+12. INTERVIEW QUESTIONS & ANSWERS
+================================================================================
+
+Q1: What is async/await?
+------------------------
+A: async marks functions that can suspend (pause) without blocking.
+await marks points where suspension might occur. Together they enable
+writing asynchronous code that looks synchronous and linear.
+
+Q2: What is an Actor?
+---------------------
+A: An Actor is a reference type that protects its mutable state from
+concurrent access. All access to an actor's mutable state is serialized,
+preventing data races. Access from outside requires await.
+
+Q3: What's the difference between Task and async let?
+-----------------------------------------------------
+A: Task creates a new top-level async context. async let creates a
+child task for parallel execution within an existing async context.
+async let is bound to the scope; Task is independent.
+
+Q4: What is @MainActor?
+-----------------------
+A: @MainActor is a global actor that ensures code runs on the main thread.
+It's essential for UI updates. You can mark methods, classes, or closures.
+
+Q5: What is Sendable?
+---------------------
+A: Sendable is a protocol indicating a type is safe to pass across
+concurrency boundaries. Value types with Sendable properties and actors
+are automatically Sendable. Classes must be carefully designed.
+
+================================================================================
+13. QUICK REFERENCE CHEAT SHEET
+================================================================================
+
+ASYNC FUNCTION:
+    func fetch() async throws -> Data { }
+    let data = try await fetch()
+
+TASK:
+    Task { await doWork() }
+    Task(priority: .high) { }
+
+ASYNC LET:
+    async let a = fetchA()
+    async let b = fetchB()
+    let (resultA, resultB) = await (a, b)
+
+TASK GROUP:
+    await withTaskGroup(of: T.self) { group in
+        group.addTask { await work() }
+    }
+
+ACTOR:
+    actor Counter {
+        var count = 0
+        func increment() { count += 1 }
+    }
+
+MAIN ACTOR:
+    @MainActor func updateUI() { }
+    await MainActor.run { }
+
+CONTINUATION:
+    await withCheckedContinuation { cont in
+        cont.resume(returning: value)
+    }
+
+ASYNC STREAM:
+    AsyncStream<T> { continuation in
+        continuation.yield(value)
+        continuation.finish()
+    }
+
+================================================================================
+                              END OF THEORY
+================================================================================
+

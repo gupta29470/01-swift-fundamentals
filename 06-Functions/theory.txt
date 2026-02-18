@@ -1,0 +1,599 @@
+================================================================================
+                            FUNCTIONS IN SWIFT
+================================================================================
+
+TABLE OF CONTENTS
+-----------------
+1. Introduction - Functions as First-Class Citizens
+2. Function Declaration Syntax
+3. Parameters - Labels, Defaults, and Variadic
+4. Return Values
+5. inout Parameters
+6. Function Types
+7. Functions as Parameters
+8. Nested Functions
+9. @discardableResult
+10. Real-World iOS Examples
+11. Common Mistakes & Gotchas
+12. Interview Questions & Answers
+13. Quick Reference Cheat Sheet
+
+================================================================================
+1. INTRODUCTION - FUNCTIONS AS FIRST-CLASS CITIZENS
+================================================================================
+
+In Swift, functions are "first-class citizens." This means they can be:
+- Assigned to variables
+- Passed as arguments to other functions
+- Returned from functions
+
+This powerful feature enables functional programming patterns and makes
+Swift incredibly flexible.
+
+FUNCTION VS CLOSURE:
+--------------------
+- Functions are named closures that don't capture values
+- Closures are unnamed functions that CAN capture values
+- Both have the same underlying type: (Parameters) -> ReturnType
+
+    func add(a: Int, b: Int) -> Int { a + b }      // Function
+    let add = { (a: Int, b: Int) -> Int in a + b }  // Closure
+    
+    // Both have type: (Int, Int) -> Int
+
+================================================================================
+2. FUNCTION DECLARATION SYNTAX
+================================================================================
+
+THE BASIC PATTERN:
+------------------
+    func functionName(parameterName: ParameterType) -> ReturnType {
+        // body
+        return value
+    }
+
+NO PARAMETERS, NO RETURN:
+-------------------------
+    func greet() {
+        print("Hello!")
+    }
+    
+    greet()  // "Hello!"
+
+WITH RETURN VALUE:
+------------------
+    func getGreeting() -> String {
+        return "Hello!"
+    }
+    
+    // Implicit return (single expression)
+    func getGreeting() -> String {
+        "Hello!"  // return keyword optional for single expressions
+    }
+
+WITH PARAMETERS:
+----------------
+    func greet(name: String) {
+        print("Hello, \(name)!")
+    }
+    
+    greet(name: "Aakash")  // "Hello, Aakash!"
+
+MULTIPLE PARAMETERS:
+--------------------
+    func greet(name: String, times: Int) {
+        for _ in 0..<times {
+            print("Hello, \(name)!")
+        }
+    }
+    
+    greet(name: "Aakash", times: 3)
+
+================================================================================
+3. PARAMETERS - LABELS, DEFAULTS, AND VARIADIC
+================================================================================
+
+ARGUMENT LABELS:
+----------------
+Swift functions have TWO names for each parameter:
+1. External name (argument label) - used when calling
+2. Internal name (parameter name) - used inside function
+
+    func greet(person name: String, from city: String) {
+        // 'name' and 'city' used inside
+        print("Hello \(name) from \(city)")
+    }
+    
+    // 'person' and 'from' used when calling
+    greet(person: "Aakash", from: "Mumbai")
+
+OMITTING ARGUMENT LABELS:
+-------------------------
+Use underscore to allow calling without a label:
+
+    func add(_ a: Int, _ b: Int) -> Int {
+        return a + b
+    }
+    
+    add(5, 3)  // Cleaner than add(a: 5, b: 3)
+
+This is common for:
+- Mathematical operations
+- Operations where the meaning is obvious
+- Matching other languages' conventions
+
+DEFAULT PARAMETER VALUES:
+-------------------------
+    func greet(name: String = "Guest", punctuation: String = "!") {
+        print("Hello, \(name)\(punctuation)")
+    }
+    
+    greet()                                 // "Hello, Guest!"
+    greet(name: "Aakash")                   // "Hello, Aakash!"
+    greet(punctuation: "?")                 // "Hello, Guest?"
+    greet(name: "Aakash", punctuation: ".") // "Hello, Aakash."
+
+VARIADIC PARAMETERS:
+--------------------
+Accept zero or more values of a specific type:
+
+    func sum(_ numbers: Int...) -> Int {
+        return numbers.reduce(0, +)
+    }
+    
+    sum()           // 0
+    sum(1, 2, 3)    // 6
+    sum(1, 2, 3, 4, 5)  // 15
+
+Inside the function, the variadic parameter is an Array.
+You can have only ONE variadic parameter per function.
+
+================================================================================
+4. RETURN VALUES
+================================================================================
+
+SINGLE RETURN:
+--------------
+    func square(_ x: Int) -> Int {
+        return x * x
+    }
+
+IMPLICIT RETURN:
+----------------
+For single-expression functions, return is optional:
+
+    func square(_ x: Int) -> Int { x * x }
+
+MULTIPLE RETURN VALUES (Tuple):
+-------------------------------
+    func minMax(_ array: [Int]) -> (min: Int, max: Int)? {
+        guard let min = array.min(), let max = array.max() else {
+            return nil
+        }
+        return (min, max)
+    }
+    
+    if let result = minMax([3, 1, 4, 1, 5]) {
+        print("Min: \(result.min), Max: \(result.max)")
+    }
+
+OPTIONAL RETURN:
+----------------
+    func find(_ value: Int, in array: [Int]) -> Int? {
+        return array.firstIndex(of: value)  // Returns nil if not found
+    }
+
+NEVER RETURN (Never):
+---------------------
+For functions that never return (crash or infinite loop):
+
+    func fatalError(_ message: String) -> Never {
+        print(message)
+        abort()
+    }
+
+================================================================================
+5. inout PARAMETERS
+================================================================================
+
+By default, function parameters are CONSTANTS (let). You can't modify them.
+`inout` allows a function to modify a parameter's value, affecting the
+original variable.
+
+THE PROBLEM:
+------------
+    func double(_ number: Int) {
+        number = number * 2  // ❌ Error! Parameters are constants
+    }
+
+THE SOLUTION:
+-------------
+    func double(_ number: inout Int) {
+        number = number * 2  // ✅ Works with inout
+    }
+    
+    var value = 10
+    double(&value)  // Must use & to pass by reference
+    print(value)    // 20
+
+CLASSIC EXAMPLE - SWAP:
+-----------------------
+    func swap<T>(_ a: inout T, _ b: inout T) {
+        let temp = a
+        a = b
+        b = temp
+    }
+    
+    var x = 1, y = 2
+    swap(&x, &y)
+    print(x, y)  // 2, 1
+
+Note: Swift has a built-in swap function: Swift.swap(&x, &y)
+
+WHEN TO USE inout:
+------------------
+- When you need to modify multiple values (return tuple is alternative)
+- When working with large data structures (avoid copying)
+- When implementing swap-like operations
+
+WHEN NOT TO USE:
+----------------
+- For simple transformations (return new value instead)
+- When immutability is preferred
+- In concurrent code (not thread-safe)
+
+================================================================================
+6. FUNCTION TYPES
+================================================================================
+
+Every function has a TYPE based on its parameters and return value.
+
+FUNCTION TYPE SYNTAX:
+---------------------
+    (ParameterTypes) -> ReturnType
+    
+    func add(_ a: Int, _ b: Int) -> Int     // Type: (Int, Int) -> Int
+    func greet(_ name: String)               // Type: (String) -> Void
+    func getVersion() -> String              // Type: () -> String
+    func doNothing()                         // Type: () -> Void
+
+STORING FUNCTIONS IN VARIABLES:
+-------------------------------
+    func add(_ a: Int, _ b: Int) -> Int { a + b }
+    func multiply(_ a: Int, _ b: Int) -> Int { a * b }
+    
+    // Variable of function type
+    var operation: (Int, Int) -> Int
+    
+    operation = add
+    print(operation(5, 3))  // 8
+    
+    operation = multiply
+    print(operation(5, 3))  // 15
+
+================================================================================
+7. FUNCTIONS AS PARAMETERS
+================================================================================
+
+Functions can be passed as arguments to other functions. This enables
+powerful patterns like callbacks, strategy pattern, and higher-order functions.
+
+BASIC EXAMPLE:
+--------------
+    func apply(_ operation: (Int, Int) -> Int, to a: Int, and b: Int) -> Int {
+        return operation(a, b)
+    }
+    
+    func add(_ a: Int, _ b: Int) -> Int { a + b }
+    func multiply(_ a: Int, _ b: Int) -> Int { a * b }
+    
+    print(apply(add, to: 5, and: 3))       // 8
+    print(apply(multiply, to: 5, and: 3))  // 15
+
+WITH CLOSURES:
+--------------
+    print(apply({ $0 + $1 }, to: 5, and: 3))  // 8
+
+REAL-WORLD iOS EXAMPLE:
+-----------------------
+    func fetchUsers(completion: @escaping ([User]) -> Void) {
+        // Fetch from network...
+        completion(users)
+    }
+    
+    fetchUsers { users in
+        self.display(users)
+    }
+
+================================================================================
+8. NESTED FUNCTIONS
+================================================================================
+
+Functions can be defined inside other functions. They:
+- Are only visible within the enclosing function
+- Can capture values from the enclosing scope
+- Can be returned and used elsewhere
+
+BASIC EXAMPLE:
+--------------
+    func chooseOperation(shouldAdd: Bool) -> (Int, Int) -> Int {
+        // Nested functions - private to chooseOperation
+        func add(_ a: Int, _ b: Int) -> Int { a + b }
+        func subtract(_ a: Int, _ b: Int) -> Int { a - b }
+        
+        return shouldAdd ? add : subtract
+    }
+    
+    let operation = chooseOperation(shouldAdd: true)
+    print(operation(10, 5))  // 15
+
+ENCAPSULATING HELPER LOGIC:
+---------------------------
+    func processData(_ data: [Int]) -> [Int] {
+        // Helper only needed here
+        func validate(_ value: Int) -> Bool {
+            return value >= 0 && value <= 100
+        }
+        
+        func transform(_ value: Int) -> Int {
+            return value * 2
+        }
+        
+        return data
+            .filter(validate)
+            .map(transform)
+    }
+
+================================================================================
+9. @discardableResult
+================================================================================
+
+By default, Swift warns if you ignore a function's return value.
+@discardableResult suppresses this warning.
+
+WITHOUT @discardableResult:
+---------------------------
+    func processAndReturn() -> Int {
+        // ... processing ...
+        return 42
+    }
+    
+    processAndReturn()  // Warning: Result unused
+
+WITH @discardableResult:
+------------------------
+    @discardableResult
+    func processAndReturn() -> Int {
+        // ... processing ...
+        return 42
+    }
+    
+    processAndReturn()  // No warning
+
+COMMON USE CASE - BUILDER PATTERN:
+----------------------------------
+    class AlertBuilder {
+        @discardableResult
+        func setTitle(_ title: String) -> AlertBuilder {
+            // Set title
+            return self
+        }
+        
+        @discardableResult
+        func setMessage(_ message: String) -> AlertBuilder {
+            // Set message
+            return self
+        }
+    }
+    
+    // Can chain without storing each result
+    AlertBuilder()
+        .setTitle("Warning")
+        .setMessage("Are you sure?")
+
+================================================================================
+10. REAL-WORLD iOS EXAMPLES
+================================================================================
+
+EXAMPLE 1: VALIDATION FUNCTIONS
+-------------------------------
+    func isValidEmail(_ email: String) -> Bool {
+        let pattern = #"^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$"#
+        return email.range(of: pattern, options: .regularExpression) != nil
+    }
+    
+    func isValidPassword(_ password: String, minLength: Int = 8) -> Bool {
+        password.count >= minLength
+    }
+    
+    // Usage
+    if isValidEmail(email) && isValidPassword(password) {
+        createAccount()
+    }
+
+EXAMPLE 2: NETWORK REQUEST
+--------------------------
+    func fetchUser(
+        id: String,
+        completion: @escaping (Result<User, Error>) -> Void
+    ) {
+        guard let url = URL(string: "https://api.example.com/users/\(id)") else {
+            completion(.failure(NetworkError.invalidURL))
+            return
+        }
+        
+        URLSession.shared.dataTask(with: url) { data, response, error in
+            if let error = error {
+                completion(.failure(error))
+                return
+            }
+            
+            // Parse and return user
+            completion(.success(user))
+        }.resume()
+    }
+
+EXAMPLE 3: VIEW CONFIGURATION
+-----------------------------
+    func configureLabel(
+        _ label: UILabel,
+        text: String,
+        font: UIFont = .systemFont(ofSize: 17),
+        color: UIColor = .label,
+        alignment: NSTextAlignment = .left
+    ) {
+        label.text = text
+        label.font = font
+        label.textColor = color
+        label.textAlignment = alignment
+    }
+
+EXAMPLE 4: DATA TRANSFORMATION
+------------------------------
+    func formatPrice(_ cents: Int, currency: String = "USD") -> String {
+        let dollars = Double(cents) / 100.0
+        let formatter = NumberFormatter()
+        formatter.numberStyle = .currency
+        formatter.currencyCode = currency
+        return formatter.string(from: NSNumber(value: dollars)) ?? "$\(dollars)"
+    }
+    
+    formatPrice(1999)         // "$19.99"
+    formatPrice(500, currency: "EUR")  // "€5.00"
+
+================================================================================
+11. COMMON MISTAKES & GOTCHAS
+================================================================================
+
+MISTAKE 1: Modifying parameter without inout
+--------------------------------------------
+    func increment(_ value: Int) {
+        value += 1  // ❌ Error! Parameters are constants
+    }
+    
+    // Fix:
+    func increment(_ value: inout Int) {
+        value += 1
+    }
+
+MISTAKE 2: Wrong return type for optional
+-----------------------------------------
+    func find(_ x: Int, in array: [Int]) -> Int {
+        return array.firstIndex(of: x)  // ❌ Returns Int?, not Int
+    }
+    
+    // Fix:
+    func find(_ x: Int, in array: [Int]) -> Int? {
+        return array.firstIndex(of: x)
+    }
+
+MISTAKE 3: Confusing argument labels
+------------------------------------
+    func move(from source: Point, to destination: Point) { }
+    
+    // External names are 'from' and 'to'
+    move(from: pointA, to: pointB)  // ✅
+    // move(source: pointA, destination: pointB)  // ❌
+
+MISTAKE 4: Forgetting & with inout
+----------------------------------
+    var value = 10
+    increment(value)   // ❌ Error! Must use &
+    increment(&value)  // ✅
+
+================================================================================
+12. INTERVIEW QUESTIONS & ANSWERS
+================================================================================
+
+Q1: What are argument labels in Swift?
+--------------------------------------
+A: Swift functions have external names (argument labels) for calling and
+internal names (parameter names) for use inside the function. This allows
+for clear, readable call sites while using concise names internally.
+Example: func greet(person name: String) - 'person' is external, 'name' is internal.
+
+Q2: What is an inout parameter?
+-------------------------------
+A: An inout parameter allows a function to modify a variable passed to it.
+Changes to the parameter affect the original variable. You must use & when
+passing arguments to inout parameters. It's useful for swap operations or
+when you need to modify multiple values.
+
+Q3: What does @discardableResult do?
+------------------------------------
+A: @discardableResult suppresses the compiler warning when a function's
+return value is ignored. It's commonly used in builder patterns where
+methods return self for chaining but the return value isn't always needed.
+
+Q4: Can Swift functions return multiple values?
+-----------------------------------------------
+A: Yes, using tuples. Functions can return a tuple containing multiple
+values of different types. Named tuple elements make the return value
+self-documenting: func minMax() -> (min: Int, max: Int)
+
+Q5: What's the difference between a function and a closure?
+-----------------------------------------------------------
+A: Functions are named closures that don't capture values from their
+surrounding context. Closures are anonymous functions that CAN capture
+and store references to variables from the context where they're defined.
+Both have the same underlying type: (Parameters) -> ReturnType.
+
+Q6: What is a variadic parameter?
+---------------------------------
+A: A variadic parameter accepts zero or more values of a specified type.
+It's written with ... after the type: func sum(_ numbers: Int...). Inside
+the function, it becomes an array. Only one variadic parameter is allowed
+per function.
+
+Q7: Why use nested functions?
+-----------------------------
+A: Nested functions encapsulate helper logic that's only needed within
+the parent function. They can capture values from the enclosing scope
+and can be returned for use elsewhere. They improve code organization
+by hiding implementation details.
+
+================================================================================
+13. QUICK REFERENCE CHEAT SHEET
+================================================================================
+
+BASIC SYNTAX:
+    func name(param: Type) -> ReturnType {
+        return value
+    }
+
+ARGUMENT LABELS:
+    func greet(person name: String)    // External: person, Internal: name
+    func add(_ a: Int, _ b: Int)       // No external label
+
+DEFAULT VALUES:
+    func greet(name: String = "Guest")
+
+VARIADIC:
+    func sum(_ numbers: Int...) -> Int
+
+inout:
+    func swap(_ a: inout Int, _ b: inout Int)
+    swap(&x, &y)
+
+FUNCTION TYPE:
+    (Int, Int) -> Int
+    () -> Void
+    (String) -> Bool
+
+FUNCTIONS AS PARAMETERS:
+    func apply(_ f: (Int) -> Int, to value: Int) -> Int
+
+NESTED FUNCTIONS:
+    func outer() -> () -> Int {
+        func inner() -> Int { return 1 }
+        return inner
+    }
+
+@discardableResult:
+    @discardableResult
+    func process() -> Int
+
+================================================================================
+                              END OF THEORY
+================================================================================
+

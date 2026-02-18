@@ -1,0 +1,563 @@
+================================================================================
+                    MEMORY MANAGEMENT & ARC (Automatic Reference Counting)
+================================================================================
+
+TABLE OF CONTENTS
+-----------------
+1. Introduction - How Swift Manages Memory
+2. Reference Counting Basics
+3. Strong Reference Cycles (Memory Leaks)
+4. weak References
+5. unowned References
+6. weak vs unowned Decision Guide
+7. Closures and Retain Cycles
+8. deinit
+9. Real-World iOS Examples
+10. Common Mistakes & Gotchas
+11. Interview Questions & Answers
+12. Quick Reference Cheat Sheet
+
+================================================================================
+1. INTRODUCTION - HOW SWIFT MANAGES MEMORY
+================================================================================
+
+Swift uses Automatic Reference Counting (ARC) for memory management.
+ARC automatically tracks and manages your app's memory usage.
+
+KEY CONCEPTS:
+-------------
+- Only REFERENCE TYPES (classes, closures) are reference counted
+- VALUE TYPES (structs, enums) are copied, not reference counted
+- Each strong reference increases the reference count
+- When reference count reaches 0, the object is deallocated
+
+HOW ARC WORKS:
+--------------
+1. Create instance → ARC allocates memory, count = 1
+2. Assign to variable → count increases
+3. Reference goes out of scope → count decreases
+4. Count reaches 0 → ARC deallocates
+
+================================================================================
+2. REFERENCE COUNTING BASICS
+================================================================================
+
+SIMPLE EXAMPLE:
+---------------
+    class Person {
+        let name: String
+        
+        init(name: String) {
+            self.name = name
+            print("\(name) initialized")
+        }
+        
+        deinit {
+            print("\(name) deinitialized")
+        }
+    }
+    
+    var reference1: Person? = Person(name: "Aakash")  // Count: 1
+    var reference2 = reference1   // Count: 2
+    var reference3 = reference1   // Count: 3
+    
+    reference1 = nil  // Count: 2
+    reference2 = nil  // Count: 1
+    reference3 = nil  // Count: 0 → "Aakash deinitialized"
+
+MEMORY LAYOUT:
+--------------
+    Stack:                  Heap:
+    ┌─────────────┐        ┌──────────────────────┐
+    │ reference1  ├───────►│ Person instance      │
+    ├─────────────┤        │ name: "Aakash"       │
+    │ reference2  ├───────►│ Reference Count: 3   │
+    ├─────────────┤        └──────────────────────┘
+    │ reference3  ├────────────────┘
+    └─────────────┘
+
+================================================================================
+3. STRONG REFERENCE CYCLES (MEMORY LEAKS)
+================================================================================
+
+A strong reference cycle occurs when two or more objects hold strong
+references to each other. Neither can be deallocated!
+
+THE PROBLEM:
+------------
+    class Person {
+        let name: String
+        var apartment: Apartment?
+        
+        init(name: String) { self.name = name }
+        deinit { print("\(name) deinitialized") }
+    }
+    
+    class Apartment {
+        let unit: String
+        var tenant: Person?  // Strong reference!
+        
+        init(unit: String) { self.unit = unit }
+        deinit { print("Apartment \(unit) deinitialized") }
+    }
+    
+    var person: Person? = Person(name: "Aakash")
+    var apartment: Apartment? = Apartment(unit: "4A")
+    
+    // Create the cycle
+    person?.apartment = apartment  // Person → Apartment
+    apartment?.tenant = person     // Apartment → Person
+    
+    // Try to deallocate
+    person = nil
+    apartment = nil
+    // NOTHING is printed! Both are leaked!
+
+MEMORY LEAK DIAGRAM:
+--------------------
+    ┌──────────────────────────────────────────┐
+    │                                          │
+    │   ┌─────────────┐     ┌─────────────┐   │
+    │   │   Person    │────►│  Apartment  │   │
+    │   │ count: 1    │     │  count: 1   │   │
+    │   └─────────────┘◄────└─────────────┘   │
+    │          ▲                   ▲          │
+    └──────────│───────────────────│──────────┘
+               └───────────────────┘
+         Each keeps the other alive!
+
+================================================================================
+4. weak REFERENCES
+================================================================================
+
+weak references don't increase the reference count. They become nil
+automatically when the referenced object is deallocated.
+
+CHARACTERISTICS:
+----------------
+- Must be optional (can become nil)
+- Must be var (can change to nil)
+- Doesn't increase reference count
+- Automatically set to nil when object deallocated
+
+SYNTAX:
+-------
+    class Apartment {
+        let unit: String
+        weak var tenant: Person?  // weak!
+        
+        init(unit: String) { self.unit = unit }
+        deinit { print("Apartment \(unit) deinitialized") }
+    }
+
+FIXING THE CYCLE:
+-----------------
+    var person: Person? = Person(name: "Aakash")  // Person count: 1
+    var apartment: Apartment? = Apartment(unit: "4A")  // Apartment count: 1
+    
+    person?.apartment = apartment  // Apartment count: 2
+    apartment?.tenant = person     // Person count: 1 (weak doesn't increase!)
+    
+    person = nil
+    // Person count: 0 → "Aakash deinitialized"
+    // apartment.tenant is automatically set to nil
+    
+    apartment = nil
+    // Apartment count: 0 → "Apartment 4A deinitialized"
+
+WHEN TO USE weak:
+-----------------
+- When the other object might be deallocated first
+- Delegate patterns
+- Parent-child relationships (child holds weak ref to parent)
+
+================================================================================
+5. unowned REFERENCES
+================================================================================
+
+unowned references don't increase reference count but are NOT optional.
+They assume the referenced object is always valid.
+
+CHARACTERISTICS:
+----------------
+- Not optional (always expected to have a value)
+- Doesn't increase reference count
+- CRASHES if accessed after object deallocated
+- Slightly more performant than weak
+
+SYNTAX:
+-------
+    class Customer {
+        let name: String
+        var card: CreditCard?
+        
+        init(name: String) { self.name = name }
+        deinit { print("\(name) deinitialized") }
+    }
+    
+    class CreditCard {
+        let number: String
+        unowned let customer: Customer  // unowned - card can't exist without customer
+        
+        init(number: String, customer: Customer) {
+            self.number = number
+            self.customer = customer
+        }
+        deinit { print("Card \(number) deinitialized") }
+    }
+
+USAGE:
+------
+    var customer: Customer? = Customer(name: "Aakash")
+    customer?.card = CreditCard(number: "1234", customer: customer!)
+    
+    customer = nil
+    // Both deinitialized - card doesn't keep customer alive
+    // "Aakash deinitialized"
+    // "Card 1234 deinitialized"
+
+WHEN TO USE unowned:
+--------------------
+- When you're CERTAIN the reference will never be nil
+- When both objects have the same or shorter lifetime
+- Child that can't exist without parent
+
+================================================================================
+6. weak vs unowned DECISION GUIDE
+================================================================================
+
+DECISION FLOWCHART:
+-------------------
+    Can the reference outlive the object?
+                │
+        ┌───────┴───────┐
+        ▼               ▼
+       YES              NO
+        │               │
+        ▼               ▼
+    Use weak        Use unowned
+    (optional)      (non-optional)
+
+GUIDELINES:
+-----------
+    ┌───────────────────┬─────────────────────────────────────────────┐
+    │  Relationship     │  Solution                                   │
+    ├───────────────────┼─────────────────────────────────────────────┤
+    │  Independent      │  Both strong (if no cycle)                  │
+    │  lifetimes        │  OR one weak (if cycle possible)            │
+    ├───────────────────┼─────────────────────────────────────────────┤
+    │  Parent-Child     │  Parent: strong to child                    │
+    │  (Parent owns)    │  Child: weak to parent                      │
+    ├───────────────────┼─────────────────────────────────────────────┤
+    │  Dependent        │  Owner: strong to dependent                 │
+    │  (Can't exist     │  Dependent: unowned to owner                │
+    │  without other)   │                                             │
+    ├───────────────────┼─────────────────────────────────────────────┤
+    │  Delegate         │  Object: strong (owner)                     │
+    │                   │  Delegate: weak (set by owner)              │
+    └───────────────────┴─────────────────────────────────────────────┘
+
+SAFETY RULE:
+------------
+When in doubt, use weak. It's safer (nil vs crash).
+
+================================================================================
+7. CLOSURES AND RETAIN CYCLES
+================================================================================
+
+Closures can capture self strongly, creating retain cycles.
+
+THE PROBLEM:
+------------
+    class HTMLElement {
+        let name: String
+        var asHTML: (() -> String)?
+        
+        init(name: String) {
+            self.name = name
+            
+            // This closure captures self strongly!
+            asHTML = {
+                return "<\(self.name)>"  // Strong capture of self
+            }
+        }
+        
+        deinit { print("\(name) deinitialized") }
+    }
+    
+    var element: HTMLElement? = HTMLElement(name: "div")
+    element = nil
+    // Nothing printed! Memory leak!
+
+THE SOLUTION - CAPTURE LIST:
+----------------------------
+    asHTML = { [weak self] in
+        guard let self = self else { return "" }
+        return "<\(self.name)>"
+    }
+    
+    // Or with unowned (if self guaranteed to exist)
+    asHTML = { [unowned self] in
+        return "<\(self.name)>"
+    }
+
+CAPTURE LIST SYNTAX:
+--------------------
+    { [capture1, capture2] (parameters) -> ReturnType in
+        // body
+    }
+    
+    Examples:
+    { [weak self] in ... }
+    { [unowned self] in ... }
+    { [weak self, weak delegate] in ... }
+    { [value = someValue] in ... }  // Capture by value
+
+COMMON PATTERNS:
+----------------
+    // Pattern 1: weak self with guard
+    { [weak self] in
+        guard let self = self else { return }
+        self.doSomething()
+    }
+    
+    // Pattern 2: weak self with optional chaining
+    { [weak self] in
+        self?.doSomething()
+    }
+    
+    // Pattern 3: unowned (when self definitely exists)
+    { [unowned self] in
+        self.doSomething()
+    }
+
+================================================================================
+8. deinit
+================================================================================
+
+deinit is called just before an instance is deallocated.
+Only classes have deinitializers (reference types).
+
+SYNTAX:
+-------
+    class FileHandle {
+        let filename: String
+        
+        init(filename: String) {
+            self.filename = filename
+            // Open file
+        }
+        
+        deinit {
+            // Close file - guaranteed to run before deallocation
+            print("Closing \(filename)")
+        }
+    }
+
+USES:
+-----
+- Close file handles
+- Cancel network requests
+- Remove observers
+- Release resources
+- Logging/debugging
+
+IMPORTANT NOTES:
+----------------
+- Called automatically, you don't call it
+- Can access all properties
+- Cannot be called on instances that leaked (retain cycle)
+- Only for classes, not structs
+
+================================================================================
+9. REAL-WORLD iOS EXAMPLES
+================================================================================
+
+EXAMPLE 1: DELEGATE PATTERN
+---------------------------
+    protocol LoginViewDelegate: AnyObject {  // AnyObject for weak
+        func loginDidSucceed()
+        func loginDidFail(error: Error)
+    }
+    
+    class LoginViewController {
+        weak var delegate: LoginViewDelegate?  // WEAK!
+        
+        func performLogin() {
+            // ...
+            delegate?.loginDidSucceed()
+        }
+    }
+
+EXAMPLE 2: CLOSURE IN ViewController
+------------------------------------
+    class ProfileViewController: UIViewController {
+        var user: User?
+        
+        func loadProfile() {
+            APIClient.fetchUser { [weak self] result in
+                guard let self = self else { return }
+                
+                switch result {
+                case .success(let user):
+                    self.user = user
+                    self.updateUI()
+                case .failure(let error):
+                    self.showError(error)
+                }
+            }
+        }
+    }
+
+EXAMPLE 3: NotificationCenter
+-----------------------------
+    class SettingsViewController: UIViewController {
+        override func viewDidLoad() {
+            super.viewDidLoad()
+            
+            NotificationCenter.default.addObserver(
+                self,
+                selector: #selector(handleNotification),
+                name: .settingsChanged,
+                object: nil
+            )
+        }
+        
+        deinit {
+            NotificationCenter.default.removeObserver(self)
+        }
+    }
+
+================================================================================
+10. COMMON MISTAKES & GOTCHAS
+================================================================================
+
+MISTAKE 1: Forgetting [weak self] in escaping closures
+------------------------------------------------------
+    // ❌ Memory leak
+    APIClient.fetch { result in
+        self.handleResult(result)
+    }
+    
+    // ✅ Correct
+    APIClient.fetch { [weak self] result in
+        self?.handleResult(result)
+    }
+
+MISTAKE 2: Using unowned when weak is safer
+-------------------------------------------
+    // ❌ Can crash if self is deallocated
+    APIClient.fetch { [unowned self] result in
+        self.handleResult(result)  // CRASH if self is nil
+    }
+    
+    // ✅ Safer
+    APIClient.fetch { [weak self] result in
+        self?.handleResult(result)
+    }
+
+MISTAKE 3: Strong delegate reference
+------------------------------------
+    // ❌ Can cause retain cycle
+    var delegate: LoginDelegate?
+    
+    // ✅ Correct
+    weak var delegate: LoginDelegate?
+
+MISTAKE 4: Not understanding value types
+----------------------------------------
+    // Structs don't need weak/unowned - they're copied!
+    struct Settings {
+        var theme: Theme  // No retain cycle possible
+    }
+
+================================================================================
+11. INTERVIEW QUESTIONS & ANSWERS
+================================================================================
+
+Q1: What is ARC?
+----------------
+A: Automatic Reference Counting is Swift's memory management system.
+It tracks how many references point to each class instance. When the
+count reaches zero, the instance is deallocated. It only applies to
+reference types (classes, closures), not value types.
+
+Q2: What is a strong reference cycle (retain cycle)?
+----------------------------------------------------
+A: A strong reference cycle occurs when two or more objects hold strong
+references to each other. This prevents their reference counts from
+reaching zero, causing a memory leak. Neither object can be deallocated.
+
+Q3: What's the difference between weak and unowned?
+---------------------------------------------------
+A: Both don't increase reference count. 
+- weak: Optional, becomes nil when object deallocates, safer
+- unowned: Non-optional, crashes if accessed after deallocation, slightly faster
+
+Use weak when the reference might outlive the object.
+Use unowned only when certain the reference will never be nil.
+
+Q4: Why do closures cause retain cycles?
+----------------------------------------
+A: Closures are reference types and can capture self strongly. If an object
+stores a closure that captures self, both keep each other alive. Use
+[weak self] or [unowned self] in the capture list to break the cycle.
+
+Q5: When would you use unowned instead of weak?
+-----------------------------------------------
+A: Use unowned when you're certain the referenced object will outlive the
+reference. Common case: when both objects have the same lifetime, or when
+the referencing object can't exist without the referenced object (like
+CreditCard can't exist without Customer).
+
+Q6: What is deinit and when is it called?
+-----------------------------------------
+A: deinit is a deinitializer called just before a class instance is
+deallocated. It's used for cleanup like closing files, removing observers,
+or releasing resources. Only classes have deinit (not structs). It won't
+be called if there's a retain cycle.
+
+================================================================================
+12. QUICK REFERENCE CHEAT SHEET
+================================================================================
+
+REFERENCE COUNTING:
+    - Strong reference: Increases count (default)
+    - Weak reference: Doesn't increase count, becomes nil
+    - Unowned reference: Doesn't increase count, not optional
+
+WEAK:
+    weak var delegate: SomeDelegate?  // Optional, becomes nil
+
+UNOWNED:
+    unowned let owner: Owner  // Non-optional, crashes if nil
+
+CAPTURE LIST:
+    { [weak self] in self?.method() }
+    { [unowned self] in self.method() }
+    { [weak self, weak delegate] in ... }
+
+DEINIT:
+    deinit {
+        // Cleanup code
+    }
+
+DECISION:
+    - Reference might outlive object → weak
+    - Reference definitely won't outlive → unowned
+    - When in doubt → weak
+
+COMMON PATTERNS:
+    // Delegate
+    weak var delegate: Protocol?
+    
+    // Closure
+    { [weak self] in
+        guard let self = self else { return }
+        self.doWork()
+    }
+
+================================================================================
+                              END OF THEORY
+================================================================================
+

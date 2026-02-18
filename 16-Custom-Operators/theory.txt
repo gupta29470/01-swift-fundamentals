@@ -1,0 +1,393 @@
+================================================================================
+                         CUSTOM OPERATORS IN SWIFT
+================================================================================
+
+TABLE OF CONTENTS
+-----------------
+1. Introduction - Operators in Swift
+2. Operator Types (Prefix, Infix, Postfix)
+3. Overloading Existing Operators
+4. Defining New Operators
+5. Operator Precedence Groups
+6. Practical Examples
+7. Best Practices
+8. Real-World iOS Examples
+9. Common Mistakes & Gotchas
+10. Interview Questions & Answers
+11. Quick Reference Cheat Sheet
+
+================================================================================
+1. INTRODUCTION - OPERATORS IN SWIFT
+================================================================================
+
+Operators are special symbols that perform operations on operands.
+Swift allows you to:
+- Overload existing operators for custom types
+- Define completely new operators
+
+STANDARD OPERATORS:
+-------------------
+    Arithmetic: + - * / %
+    Comparison: == != < > <= >=
+    Logical: && || !
+    Assignment: = += -= *= /=
+    Range: ... ..<
+    Nil Coalescing: ??
+
+================================================================================
+2. OPERATOR TYPES (Prefix, Infix, Postfix)
+================================================================================
+
+PREFIX OPERATORS:
+-----------------
+Come before the operand: -5, !flag
+
+    prefix func -(value: Int) -> Int
+
+INFIX OPERATORS:
+----------------
+Come between two operands: 5 + 3, a == b
+
+    func +(lhs: Point, rhs: Point) -> Point
+
+POSTFIX OPERATORS:
+------------------
+Come after the operand: x++, value%
+
+    postfix func ++(x: inout Int) -> Int
+
+================================================================================
+3. OVERLOADING EXISTING OPERATORS
+================================================================================
+
+Make standard operators work with your custom types.
+
+VECTOR ARITHMETIC:
+------------------
+    struct Vector2D: Equatable {
+        var x: Double
+        var y: Double
+        
+        // Addition
+        static func + (lhs: Vector2D, rhs: Vector2D) -> Vector2D {
+            Vector2D(x: lhs.x + rhs.x, y: lhs.y + rhs.y)
+        }
+        
+        // Subtraction
+        static func - (lhs: Vector2D, rhs: Vector2D) -> Vector2D {
+            Vector2D(x: lhs.x - rhs.x, y: lhs.y - rhs.y)
+        }
+        
+        // Scalar multiplication
+        static func * (vector: Vector2D, scalar: Double) -> Vector2D {
+            Vector2D(x: vector.x * scalar, y: vector.y * scalar)
+        }
+        
+        // Negation (prefix)
+        static prefix func - (vector: Vector2D) -> Vector2D {
+            Vector2D(x: -vector.x, y: -vector.y)
+        }
+        
+        // Compound assignment
+        static func += (lhs: inout Vector2D, rhs: Vector2D) {
+            lhs = lhs + rhs
+        }
+    }
+    
+    // Usage
+    let v1 = Vector2D(x: 1, y: 2)
+    let v2 = Vector2D(x: 3, y: 4)
+    let sum = v1 + v2        // (4, 6)
+    let scaled = v1 * 2      // (2, 4)
+    let negated = -v1        // (-1, -2)
+
+COMPARISON OPERATORS:
+---------------------
+    struct Version: Comparable {
+        let major: Int
+        let minor: Int
+        let patch: Int
+        
+        static func < (lhs: Version, rhs: Version) -> Bool {
+            if lhs.major != rhs.major { return lhs.major < rhs.major }
+            if lhs.minor != rhs.minor { return lhs.minor < rhs.minor }
+            return lhs.patch < rhs.patch
+        }
+        
+        static func == (lhs: Version, rhs: Version) -> Bool {
+            lhs.major == rhs.major &&
+            lhs.minor == rhs.minor &&
+            lhs.patch == rhs.patch
+        }
+    }
+    
+    let v1_0 = Version(major: 1, minor: 0, patch: 0)
+    let v1_1 = Version(major: 1, minor: 1, patch: 0)
+    print(v1_0 < v1_1)  // true
+
+================================================================================
+4. DEFINING NEW OPERATORS
+================================================================================
+
+Create completely new operators for domain-specific use.
+
+STEP 1: DECLARE THE OPERATOR
+----------------------------
+    // Prefix (before operand)
+    prefix operator +++
+    
+    // Infix (between operands)
+    infix operator ** : MultiplicationPrecedence
+    
+    // Postfix (after operand)
+    postfix operator +++
+
+STEP 2: IMPLEMENT THE OPERATOR
+------------------------------
+    // Power operator
+    infix operator ** : MultiplicationPrecedence
+    
+    func ** (base: Double, power: Double) -> Double {
+        pow(base, power)
+    }
+    
+    print(2.0 ** 10.0)  // 1024.0
+
+STRING REPETITION:
+------------------
+    infix operator * : MultiplicationPrecedence
+    
+    func * (string: String, times: Int) -> String {
+        String(repeating: string, count: times)
+    }
+    
+    print("Ha" * 3)  // "HaHaHa"
+
+================================================================================
+5. OPERATOR PRECEDENCE GROUPS
+================================================================================
+
+Precedence determines order of operations (like PEMDAS in math).
+Associativity determines grouping direction.
+
+BUILT-IN PRECEDENCE GROUPS (High to Low):
+-----------------------------------------
+    BitwiseShiftPrecedence
+    MultiplicationPrecedence
+    AdditionPrecedence
+    RangeFormationPrecedence
+    CastingPrecedence
+    NilCoalescingPrecedence
+    ComparisonPrecedence
+    LogicalConjunctionPrecedence (&&)
+    LogicalDisjunctionPrecedence (||)
+    TernaryPrecedence
+    AssignmentPrecedence
+
+CREATING CUSTOM PRECEDENCE:
+---------------------------
+    precedencegroup PowerPrecedence {
+        higherThan: MultiplicationPrecedence
+        associativity: right
+    }
+    
+    infix operator ^^ : PowerPrecedence
+    
+    func ^^ (base: Double, power: Double) -> Double {
+        pow(base, power)
+    }
+    
+    // Right associativity: 2 ^^ 3 ^^ 2 = 2 ^^ (3 ^^ 2) = 2 ^^ 9 = 512
+    print(2.0 ^^ 3.0 ^^ 2.0)  // 512.0
+
+================================================================================
+6. PRACTICAL EXAMPLES
+================================================================================
+
+EXAMPLE 1: OPTIONAL ASSIGNMENT
+------------------------------
+    infix operator ??= : AssignmentPrecedence
+    
+    func ??= <T>(lhs: inout T?, rhs: T?) {
+        lhs = lhs ?? rhs
+    }
+    
+    var name: String? = nil
+    name ??= "Default"  // name is now "Default"
+    name ??= "Another"  // name is still "Default"
+
+EXAMPLE 2: NIL COALESCING WITH THROW
+------------------------------------
+    infix operator ?! : NilCoalescingPrecedence
+    
+    func ?! <T>(optional: T?, error: Error) throws -> T {
+        guard let value = optional else {
+            throw error
+        }
+        return value
+    }
+    
+    let value = try optionalValue ?! MyError.valueRequired
+
+EXAMPLE 3: ARRAY CONCATENATION WITH DEDUP
+-----------------------------------------
+    infix operator +| : AdditionPrecedence
+    
+    func +| <T: Hashable>(lhs: [T], rhs: [T]) -> [T] {
+        var set = Set(lhs)
+        return lhs + rhs.filter { set.insert($0).inserted }
+    }
+    
+    let merged = [1, 2, 3] +| [2, 3, 4]  // [1, 2, 3, 4]
+
+================================================================================
+7. BEST PRACTICES
+================================================================================
+
+DO:
+---
+✅ Use operators that are intuitive and well-known
+✅ Follow mathematical conventions
+✅ Document custom operators thoroughly
+✅ Consider if a method would be clearer
+✅ Use operators sparingly
+
+DON'T:
+------
+❌ Create operators that look like other things (||| vs ||)
+❌ Use operators for complex operations
+❌ Overload operators to do unexpected things
+❌ Create operators without clear meaning
+
+WHEN TO USE CUSTOM OPERATORS:
+-----------------------------
+- Mathematical operations (vectors, matrices)
+- Domain-specific languages
+- When the symbol clearly conveys meaning
+- When it significantly improves readability
+
+WHEN TO USE METHODS INSTEAD:
+----------------------------
+    // ❌ Unclear operator
+    infix operator >>>
+    user >>> channel
+    
+    // ✅ Clear method
+    user.send(to: channel)
+
+================================================================================
+8. REAL-WORLD iOS EXAMPLES
+================================================================================
+
+EXAMPLE: AUTOLAYOUT DSL
+-----------------------
+    infix operator ~ : ComparisonPrecedence
+    
+    func ~ (view: UIView, constraints: [NSLayoutConstraint]) -> UIView {
+        NSLayoutConstraint.activate(constraints)
+        return view
+    }
+    
+    // Usage
+    button ~ [
+        button.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+        button.centerYAnchor.constraint(equalTo: view.centerYAnchor)
+    ]
+
+EXAMPLE: REGEX MATCHING
+-----------------------
+    infix operator =~ : ComparisonPrecedence
+    
+    func =~ (string: String, pattern: String) -> Bool {
+        string.range(of: pattern, options: .regularExpression) != nil
+    }
+    
+    if email =~ #"^[A-Za-z0-9._%+-]+@"# {
+        print("Looks like an email")
+    }
+
+================================================================================
+9. COMMON MISTAKES & GOTCHAS
+================================================================================
+
+MISTAKE 1: Wrong precedence
+---------------------------
+    // Power should be higher than multiplication
+    infix operator ** : AdditionPrecedence  // ❌ Wrong!
+    
+    2 + 3 ** 2  // Would be (2 + 3) ** 2 = 25 instead of 2 + 9 = 11
+    
+    // Fix:
+    infix operator ** : MultiplicationPrecedence  // Or higher
+
+MISTAKE 2: Forgetting to declare before implementing
+----------------------------------------------------
+    // ❌ Error: Operator not declared
+    func +++ (lhs: Int, rhs: Int) -> Int { }
+    
+    // ✅ Declare first
+    infix operator +++
+    func +++ (lhs: Int, rhs: Int) -> Int { }
+
+================================================================================
+10. INTERVIEW QUESTIONS & ANSWERS
+================================================================================
+
+Q1: Can you overload operators in Swift?
+----------------------------------------
+A: Yes. You can overload existing operators for custom types by implementing
+static functions with the operator as the function name. For example,
+static func + (lhs: Point, rhs: Point) -> Point.
+
+Q2: How do you create a new operator?
+-------------------------------------
+A: First declare it with prefix/infix/postfix operator. Then implement it
+as a function. For infix operators, specify precedence group.
+
+Q3: What is operator precedence?
+--------------------------------
+A: Precedence determines which operators are evaluated first when multiple
+operators appear in an expression. Higher precedence operators are
+evaluated before lower ones. Associativity determines direction (left/right).
+
+Q4: When should you use custom operators?
+-----------------------------------------
+A: Use custom operators sparingly, typically for mathematical operations,
+DSLs, or when the symbol clearly conveys meaning. If a method would be
+clearer, prefer that. Over-using operators can make code hard to read.
+
+================================================================================
+11. QUICK REFERENCE CHEAT SHEET
+================================================================================
+
+DECLARE:
+    prefix operator +++
+    infix operator ** : MultiplicationPrecedence
+    postfix operator +++
+
+IMPLEMENT:
+    static func + (lhs: T, rhs: T) -> T { }
+    static prefix func - (value: T) -> T { }
+    static postfix func ++ (value: inout T) -> T { }
+
+PRECEDENCE GROUP:
+    precedencegroup MyPrecedence {
+        higherThan: AdditionPrecedence
+        lowerThan: MultiplicationPrecedence
+        associativity: left
+    }
+
+COMMON PRECEDENCE GROUPS:
+    MultiplicationPrecedence (* /)
+    AdditionPrecedence (+ -)
+    ComparisonPrecedence (== < >)
+    NilCoalescingPrecedence (??)
+    AssignmentPrecedence (=)
+
+OVERLOADABLE:
+    + - * / % == != < > <= >= && || ! ?? ...
+
+================================================================================
+                              END OF THEORY
+================================================================================
+

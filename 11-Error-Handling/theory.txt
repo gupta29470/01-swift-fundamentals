@@ -1,0 +1,530 @@
+================================================================================
+                         ERROR HANDLING IN SWIFT
+================================================================================
+
+TABLE OF CONTENTS
+-----------------
+1. Introduction - Swift's Error Handling Philosophy
+2. Defining Errors
+3. Throwing and Catching Errors
+4. try, try?, try!
+5. rethrows
+6. defer with Error Handling
+7. Result Type
+8. Real-World iOS Examples
+9. Common Mistakes & Gotchas
+10. Interview Questions & Answers
+11. Quick Reference Cheat Sheet
+
+================================================================================
+1. INTRODUCTION - SWIFT'S ERROR HANDLING PHILOSOPHY
+================================================================================
+
+Swift's error handling is designed to be:
+- Explicit: Errors are part of the function signature
+- Typed: Errors conform to the Error protocol
+- Safe: You can't ignore thrown errors (compiler enforces handling)
+- Flexible: Multiple ways to handle (catch, optional, force)
+
+ERROR HANDLING vs OPTIONAL:
+---------------------------
+Use Optional (nil) when:
+- Failure is normal and doesn't need explanation
+- Example: String to Int conversion might fail
+
+Use Error Handling when:
+- Failure needs context (what went wrong)
+- Multiple failure modes exist
+- Caller needs to react differently based on error
+
+================================================================================
+2. DEFINING ERRORS
+================================================================================
+
+Errors are types conforming to the Error protocol (empty protocol).
+Enums are the preferred way to define errors.
+
+BASIC ERROR ENUM:
+-----------------
+    enum NetworkError: Error {
+        case noConnection
+        case timeout
+        case invalidURL
+        case serverError(code: Int)
+        case unauthorized
+    }
+
+ERRORS WITH ASSOCIATED VALUES:
+------------------------------
+    enum ValidationError: Error {
+        case emptyField(fieldName: String)
+        case invalidFormat(field: String, expected: String)
+        case valueTooShort(field: String, minLength: Int, actual: Int)
+        case valueTooLong(field: String, maxLength: Int, actual: Int)
+    }
+
+LocalizedError PROTOCOL:
+------------------------
+Provides user-friendly error descriptions:
+
+    enum FileError: LocalizedError {
+        case notFound(path: String)
+        case permissionDenied
+        case corrupted
+        
+        var errorDescription: String? {
+            switch self {
+            case .notFound(let path):
+                return "File not found at \(path)"
+            case .permissionDenied:
+                return "Permission denied"
+            case .corrupted:
+                return "File is corrupted"
+            }
+        }
+        
+        var recoverySuggestion: String? {
+            switch self {
+            case .notFound:
+                return "Check the file path and try again"
+            case .permissionDenied:
+                return "Run as administrator"
+            case .corrupted:
+                return "Try restoring from backup"
+            }
+        }
+    }
+
+================================================================================
+3. THROWING AND CATCHING ERRORS
+================================================================================
+
+THROWING FUNCTIONS:
+-------------------
+Mark functions that can throw with 'throws':
+
+    func fetchData(from url: String) throws -> Data {
+        guard url.hasPrefix("https://") else {
+            throw NetworkError.invalidURL
+        }
+        
+        // Fetch data...
+        throw NetworkError.noConnection  // Example
+    }
+
+CATCHING ERRORS:
+----------------
+Use do-catch to handle thrown errors:
+
+    do {
+        let data = try fetchData(from: "https://api.example.com")
+        process(data)
+    } catch NetworkError.noConnection {
+        showOfflineMessage()
+    } catch NetworkError.timeout {
+        retryRequest()
+    } catch NetworkError.serverError(let code) {
+        logServerError(code)
+    } catch {
+        // 'error' is the caught error
+        showGenericError(error)
+    }
+
+CATCHING PATTERNS:
+------------------
+    // Catch specific error
+    catch NetworkError.timeout { }
+    
+    // Catch with associated value
+    catch NetworkError.serverError(let code) { }
+    
+    // Catch all errors of a type
+    catch let error as NetworkError { }
+    
+    // Catch with where clause
+    catch NetworkError.serverError(let code) where code >= 500 { }
+    
+    // Catch all (required if previous catches aren't exhaustive)
+    catch { }
+
+================================================================================
+4. try, try?, try!
+================================================================================
+
+Three ways to call throwing functions:
+
+try - Propagate or Handle:
+--------------------------
+Use in do-catch block or in a throwing function:
+
+    do {
+        let data = try fetchData(from: url)
+    } catch {
+        print("Error: \(error)")
+    }
+    
+    // Or in a throwing function (propagates error)
+    func loadUser() throws -> User {
+        let data = try fetchData(from: url)  // Error propagates up
+        return try decode(data)
+    }
+
+try? - Convert to Optional:
+---------------------------
+Returns nil on error, ignoring error details:
+
+    let data = try? fetchData(from: url)  // Data?
+    
+    // Common with nil coalescing
+    let data = try? fetchData(from: url) ?? defaultData
+    
+    // With optional binding
+    if let data = try? fetchData(from: url) {
+        process(data)
+    }
+
+try! - Force (Crashes on Error):
+--------------------------------
+Only use when you're certain it won't throw:
+
+    // ❌ Dangerous
+    let data = try! fetchData(from: url)  // Crashes if error thrown!
+    
+    // ✅ Acceptable when guaranteed
+    let bundleURL = Bundle.main.url(forResource: "config", withExtension: "json")!
+    let data = try! Data(contentsOf: bundleURL)  // App is broken if this fails
+
+WHEN TO USE WHICH:
+------------------
+- try: You want to handle the error
+- try?: Error isn't important, just need success/failure
+- try!: You know it won't fail (be very careful!)
+
+================================================================================
+5. rethrows
+================================================================================
+
+Functions that only throw if a passed closure throws use 'rethrows'.
+This lets the function be called without try when the closure doesn't throw.
+
+DEFINITION:
+-----------
+    func performOperation(operation: () throws -> Void) rethrows {
+        try operation()
+    }
+
+USAGE:
+------
+    // With non-throwing closure - no try needed
+    performOperation {
+        print("Simple operation")
+    }
+    
+    // With throwing closure - try required
+    try performOperation {
+        throw SomeError.failure
+    }
+
+STANDARD LIBRARY EXAMPLES:
+--------------------------
+map, filter, and forEach use rethrows:
+
+    let numbers = [1, 2, 3]
+    
+    // No try needed - closure doesn't throw
+    let doubled = numbers.map { $0 * 2 }
+    
+    // try needed - closure throws
+    let parsed = try numbers.map { try parseNumber($0) }
+
+================================================================================
+6. defer WITH ERROR HANDLING
+================================================================================
+
+defer ensures cleanup runs whether function succeeds or throws.
+
+    func processFile(path: String) throws -> Data {
+        let file = try openFile(path)
+        defer {
+            closeFile(file)  // ALWAYS runs, even on throw
+        }
+        
+        let data = try readData(from: file)
+        return data
+    }
+
+MULTIPLE DEFERS WITH ERRORS:
+----------------------------
+    func complexOperation() throws {
+        let resource1 = try acquire()
+        defer { release(resource1) }
+        
+        let resource2 = try acquire()
+        defer { release(resource2) }
+        
+        try useResources(resource1, resource2)
+        // If any line throws, defers run in reverse order
+    }
+
+================================================================================
+7. RESULT TYPE
+================================================================================
+
+Result encapsulates success or failure. Perfect for async operations
+where you can't throw directly.
+
+DEFINITION (from Standard Library):
+-----------------------------------
+    enum Result<Success, Failure: Error> {
+        case success(Success)
+        case failure(Failure)
+    }
+
+CREATING RESULTS:
+-----------------
+    func fetchUser(id: String) -> Result<User, NetworkError> {
+        guard isConnected else {
+            return .failure(.noConnection)
+        }
+        
+        let user = User(id: id, name: "Aakash")
+        return .success(user)
+    }
+
+HANDLING RESULTS:
+-----------------
+    let result = fetchUser(id: "123")
+    
+    // Switch
+    switch result {
+    case .success(let user):
+        display(user)
+    case .failure(let error):
+        showError(error)
+    }
+    
+    // Get methods
+    let user = try result.get()  // Throws if failure
+    
+    // Map success value
+    let name = result.map { $0.name }  // Result<String, NetworkError>
+    
+    // Map error
+    let mapped = result.mapError { AppError.network($0) }
+
+RESULT WITH ASYNC/AWAIT:
+------------------------
+With async/await, you often don't need Result - you can throw directly:
+
+    // Old callback style
+    func fetchUser(completion: (Result<User, Error>) -> Void)
+    
+    // Modern async style
+    func fetchUser() async throws -> User
+
+================================================================================
+8. REAL-WORLD iOS EXAMPLES
+================================================================================
+
+EXAMPLE 1: API ERROR HANDLING
+-----------------------------
+    enum APIError: LocalizedError {
+        case invalidURL
+        case networkError(underlying: Error)
+        case invalidResponse(statusCode: Int)
+        case decodingError(DecodingError)
+        case unauthorized
+        case notFound
+        
+        var errorDescription: String? {
+            switch self {
+            case .invalidURL: return "Invalid URL"
+            case .networkError(let error): return error.localizedDescription
+            case .invalidResponse(let code): return "Server error: \(code)"
+            case .decodingError: return "Data format error"
+            case .unauthorized: return "Please log in again"
+            case .notFound: return "Resource not found"
+            }
+        }
+    }
+    
+    func fetchData<T: Decodable>(from url: URL) async throws -> T {
+        do {
+            let (data, response) = try await URLSession.shared.data(from: url)
+            
+            guard let httpResponse = response as? HTTPURLResponse else {
+                throw APIError.invalidResponse(statusCode: 0)
+            }
+            
+            switch httpResponse.statusCode {
+            case 200...299:
+                do {
+                    return try JSONDecoder().decode(T.self, from: data)
+                } catch let error as DecodingError {
+                    throw APIError.decodingError(error)
+                }
+            case 401:
+                throw APIError.unauthorized
+            case 404:
+                throw APIError.notFound
+            default:
+                throw APIError.invalidResponse(statusCode: httpResponse.statusCode)
+            }
+        } catch let error as APIError {
+            throw error
+        } catch {
+            throw APIError.networkError(underlying: error)
+        }
+    }
+
+EXAMPLE 2: FORM VALIDATION
+--------------------------
+    func validateForm() throws {
+        guard let email = emailField.text, !email.isEmpty else {
+            throw ValidationError.emptyField(fieldName: "Email")
+        }
+        
+        guard email.contains("@") else {
+            throw ValidationError.invalidFormat(field: "Email", expected: "user@domain.com")
+        }
+        
+        guard let password = passwordField.text, password.count >= 8 else {
+            throw ValidationError.valueTooShort(field: "Password", minLength: 8, actual: passwordField.text?.count ?? 0)
+        }
+    }
+    
+    // Usage
+    do {
+        try validateForm()
+        submitForm()
+    } catch let error as ValidationError {
+        showValidationError(error)
+    } catch {
+        showGenericError()
+    }
+
+================================================================================
+9. COMMON MISTAKES & GOTCHAS
+================================================================================
+
+MISTAKE 1: Using try! carelessly
+--------------------------------
+    // ❌ Crashes if error occurs
+    let data = try! fetchData(from: url)
+    
+    // ✅ Handle the error
+    if let data = try? fetchData(from: url) {
+        process(data)
+    }
+
+MISTAKE 2: Empty catch blocks
+-----------------------------
+    // ❌ Silently ignoring errors
+    do {
+        try riskyOperation()
+    } catch { }
+    
+    // ✅ At least log the error
+    do {
+        try riskyOperation()
+    } catch {
+        print("Error: \(error)")
+    }
+
+MISTAKE 3: Catching Error instead of specific types
+---------------------------------------------------
+    // ❌ Can't react specifically
+    catch let error {
+        showError(error.localizedDescription)
+    }
+    
+    // ✅ Handle specific errors differently
+    catch NetworkError.noConnection {
+        showOfflineMode()
+    } catch NetworkError.unauthorized {
+        showLoginScreen()
+    } catch {
+        showGenericError()
+    }
+
+================================================================================
+10. INTERVIEW QUESTIONS & ANSWERS
+================================================================================
+
+Q1: How does Swift's error handling differ from exceptions?
+-----------------------------------------------------------
+A: Swift's errors are not exceptions - they don't unwind the stack like
+try/catch in Java/C++. Errors are propagated explicitly through return
+values. The compiler enforces handling with 'throws' in the signature
+and 'try' at call sites. This is more like Rust's Result than Java exceptions.
+
+Q2: What's the difference between try, try?, and try!?
+------------------------------------------------------
+A: 
+- try: Must be in do-catch block or throwing function; propagates error
+- try?: Converts to optional; returns nil on error
+- try!: Force unwraps; crashes if error thrown
+
+Q3: When would you use Result vs throws?
+----------------------------------------
+A: Use throws for synchronous code and async/await. Use Result for:
+- Callback-based async code
+- When you need to store the result (not immediately handle it)
+- When you want to use Result's map/flatMap methods
+
+Q4: What is rethrows?
+---------------------
+A: rethrows marks functions that only throw if their closure parameter
+throws. It allows calling without try when passing a non-throwing closure.
+Example: map, filter use rethrows.
+
+Q5: How do you create user-friendly error messages?
+---------------------------------------------------
+A: Conform to LocalizedError and implement errorDescription (and optionally
+failureReason, recoverySuggestion, helpAnchor). Use error.localizedDescription
+to get the message.
+
+================================================================================
+11. QUICK REFERENCE CHEAT SHEET
+================================================================================
+
+DEFINE ERROR:
+    enum MyError: Error {
+        case failure
+        case invalidInput(String)
+    }
+
+THROWING FUNCTION:
+    func doWork() throws -> Result { }
+
+CATCHING:
+    do {
+        try riskyOperation()
+    } catch SpecificError.case {
+        // Handle specific
+    } catch {
+        // Handle all
+    }
+
+try VARIANTS:
+    try doWork()      // In do-catch or throws function
+    try? doWork()     // Returns nil on error
+    try! doWork()     // Crashes on error
+
+rethrows:
+    func perform(_ f: () throws -> T) rethrows -> T
+
+RESULT TYPE:
+    Result<Success, Failure: Error>
+    .success(value)
+    .failure(error)
+    try result.get()
+
+LocalizedError:
+    var errorDescription: String? { }
+    var recoverySuggestion: String? { }
+
+================================================================================
+                              END OF THEORY
+================================================================================
+

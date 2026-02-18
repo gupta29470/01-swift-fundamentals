@@ -1,0 +1,629 @@
+================================================================================
+                    CONTROL FLOW - ADVANCED PATTERNS
+================================================================================
+
+TABLE OF CONTENTS
+-----------------
+1. Introduction - Beyond If-Else
+2. Switch Statement - Pattern Matching Power
+3. Guard Statement - Early Exit Pattern
+4. Labeled Statements
+5. Defer Statement - Cleanup Guaranteed
+6. For-In Loops - Advanced Usage
+7. Where Clauses
+8. Real-World iOS Examples
+9. Common Mistakes & Gotchas
+10. Interview Questions & Answers
+11. Quick Reference Cheat Sheet
+
+================================================================================
+1. INTRODUCTION - BEYOND IF-ELSE
+================================================================================
+
+Swift's control flow goes far beyond simple if-else statements. The language
+provides powerful pattern matching through switch statements, early exit
+with guard, guaranteed cleanup with defer, and more.
+
+KEY FEATURES:
+-------------
+- Switch with pattern matching (no fall-through by default)
+- Guard for early exit and validation
+- Defer for guaranteed cleanup code
+- Where clauses for additional conditions
+- Labeled statements for nested loop control
+
+================================================================================
+2. SWITCH STATEMENT - PATTERN MATCHING POWER
+================================================================================
+
+Swift's switch is far more powerful than in most languages. It supports
+pattern matching on values, types, ranges, tuples, and more.
+
+BASIC SWITCH:
+-------------
+    let grade = "A"
+    switch grade {
+    case "A":
+        print("Excellent")
+    case "B":
+        print("Good")
+    case "C":
+        print("Fair")
+    default:
+        print("Unknown")
+    }
+
+KEY DIFFERENCES FROM C/Java:
+----------------------------
+1. No fall-through by default (no break needed)
+2. Cases must be exhaustive (default required unless all cases covered)
+3. Can match multiple values per case
+4. Can use ranges, tuples, and complex patterns
+
+MULTIPLE VALUES PER CASE:
+-------------------------
+    switch grade {
+    case "A", "B":
+        print("Pass with distinction")
+    case "C", "D":
+        print("Pass")
+    case "F":
+        print("Fail")
+    default:
+        print("Unknown")
+    }
+
+RANGE MATCHING:
+---------------
+    let score = 85
+    switch score {
+    case 0..<60:
+        print("Fail")
+    case 60..<70:
+        print("D")
+    case 70..<80:
+        print("C")
+    case 80..<90:
+        print("B")
+    case 90...100:
+        print("A")
+    default:
+        print("Invalid score")
+    }
+
+TUPLE MATCHING:
+---------------
+Perfect for matching multiple values simultaneously:
+
+    let point = (2, 0)
+    switch point {
+    case (0, 0):
+        print("Origin")
+    case (_, 0):          // Any x, y = 0
+        print("On x-axis")
+    case (0, _):          // x = 0, any y
+        print("On y-axis")
+    case (-2...2, -2...2):  // Range matching in tuple
+        print("Inside box")
+    default:
+        print("Outside box")
+    }
+
+VALUE BINDING:
+--------------
+Extract values from matched patterns:
+
+    switch point {
+    case (let x, 0):
+        print("On x-axis at x = \(x)")
+    case (0, let y):
+        print("On y-axis at y = \(y)")
+    case let (x, y):    // Bind both
+        print("At (\(x), \(y))")
+    }
+
+WHERE CLAUSE:
+-------------
+Add conditions to case matching:
+
+    let point = (1, -1)
+    switch point {
+    case let (x, y) where x == y:
+        print("On line x = y")
+    case let (x, y) where x == -y:
+        print("On line x = -y")
+    case let (x, y):
+        print("Arbitrary point (\(x), \(y))")
+    }
+
+ENUM MATCHING (Common in iOS):
+------------------------------
+    enum NetworkStatus {
+        case connected(speed: Int)
+        case disconnected
+        case connecting
+    }
+    
+    let status = NetworkStatus.connected(speed: 100)
+    switch status {
+    case .connected(let speed) where speed > 50:
+        print("Fast connection: \(speed) Mbps")
+    case .connected(let speed):
+        print("Slow connection: \(speed) Mbps")
+    case .disconnected:
+        print("No connection")
+    case .connecting:
+        print("Connecting...")
+    }
+
+FALLTHROUGH (Explicit):
+-----------------------
+Unlike C, Swift requires explicit fallthrough:
+
+    let number = 5
+    switch number {
+    case 5:
+        print("Five")
+        fallthrough  // Continue to next case
+    case 6:
+        print("Five or Six")
+    default:
+        break
+    }
+    // Prints: "Five" then "Five or Six"
+
+================================================================================
+3. GUARD STATEMENT - EARLY EXIT PATTERN
+================================================================================
+
+Guard statements require a condition to be true to continue. The else
+branch MUST exit the current scope (return, throw, break, continue).
+
+THE PROBLEM - PYRAMID OF DOOM:
+------------------------------
+    func processUser(name: String?, age: Int?, email: String?) {
+        if let name = name {
+            if let age = age {
+                if age >= 18 {
+                    if let email = email {
+                        if email.contains("@") {
+                            // Finally! But look at the nesting...
+                            print("Processing \(name)")
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+THE SOLUTION - GUARD:
+---------------------
+    func processUser(name: String?, age: Int?, email: String?) {
+        guard let name = name else {
+            print("Name required")
+            return
+        }
+        
+        guard let age = age, age >= 18 else {
+            print("Valid age required")
+            return
+        }
+        
+        guard let email = email, email.contains("@") else {
+            print("Valid email required")
+            return
+        }
+        
+        // All values are unwrapped and available here!
+        print("Processing \(name), \(age), \(email)")
+    }
+
+WHY GUARD IS BETTER:
+--------------------
+1. Unwrapped values available for REST of function (not just inside block)
+2. No nesting - happy path is at the same indentation level
+3. Forces early exit - can't forget to return
+4. Clear validation at the start of function
+
+GUARD IN LOOPS:
+---------------
+    let numbers: [Int?] = [1, 2, nil, 4, nil, 6]
+    
+    for number in numbers {
+        guard let number = number else {
+            continue  // Skip nil values
+        }
+        print(number)
+    }
+
+PATTERN MATCHING WITH GUARD:
+----------------------------
+    guard case let .connected(speed) = networkStatus, speed > 0 else {
+        return
+    }
+    print("Connected at \(speed) Mbps")
+
+================================================================================
+4. LABELED STATEMENTS
+================================================================================
+
+When you have nested loops, labels let you specify which loop to
+break or continue.
+
+BASIC LABELED LOOPS:
+--------------------
+    outer: for i in 1...5 {
+        inner: for j in 1...5 {
+            if j == 3 {
+                continue outer  // Skip to next i
+            }
+            if i == 4 {
+                break outer     // Exit both loops
+            }
+            print("\(i), \(j)")
+        }
+    }
+
+USEFUL FOR NESTED SWITCH:
+-------------------------
+    gameLoop: while true {
+        switch getInput() {
+        case "quit":
+            break gameLoop  // Exit while, not just switch
+        case "save":
+            saveGame()
+        default:
+            processInput()
+        }
+    }
+
+================================================================================
+5. DEFER STATEMENT - CLEANUP GUARANTEED
+================================================================================
+
+Defer schedules code to run when the current scope exits, regardless of
+how it exits (normal completion, return, throw, break).
+
+BASIC DEFER:
+------------
+    func processFile(path: String) {
+        let file = openFile(path)
+        defer {
+            closeFile(file)  // Always runs when function exits
+        }
+        
+        // Process file...
+        if errorOccurred {
+            return  // defer still runs!
+        }
+        
+        // More processing...
+    }  // defer runs here on normal exit
+
+MULTIPLE DEFERS - LIFO ORDER:
+-----------------------------
+    func example() {
+        defer { print("First") }
+        defer { print("Second") }
+        defer { print("Third") }
+        
+        print("Main code")
+    }
+    // Output: Main code, Third, Second, First
+    // Defers run in REVERSE order (LIFO - Last In, First Out)
+
+COMMON USE CASES:
+-----------------
+1. Closing files/connections
+2. Unlocking locks
+3. Releasing resources
+4. Logging function exit points
+5. Resetting state
+
+PRACTICAL EXAMPLE - LOCK MANAGEMENT:
+------------------------------------
+    func processData() {
+        lock.acquire()
+        defer { lock.release() }  // Guaranteed to release
+        
+        // Complex processing that might throw or return early
+    }
+
+PRACTICAL EXAMPLE - NETWORK INDICATOR:
+--------------------------------------
+    func fetchData() async {
+        showLoadingIndicator()
+        defer { hideLoadingIndicator() }  // Always hide when done
+        
+        let data = try await networkRequest()
+        process(data)
+    }
+
+================================================================================
+6. FOR-IN LOOPS - ADVANCED USAGE
+================================================================================
+
+Beyond basic iteration, Swift's for-in loops support powerful patterns.
+
+WITH INDEX (enumerated):
+------------------------
+    let names = ["Alice", "Bob", "Charlie"]
+    for (index, name) in names.enumerated() {
+        print("\(index): \(name)")
+    }
+
+REVERSED:
+---------
+    for i in (1...5).reversed() {
+        print(i)  // 5, 4, 3, 2, 1
+    }
+
+STRIDE:
+-------
+    // Every other number
+    for i in stride(from: 0, to: 10, by: 2) {
+        print(i)  // 0, 2, 4, 6, 8
+    }
+    
+    // Counting down
+    for i in stride(from: 10, through: 0, by: -2) {
+        print(i)  // 10, 8, 6, 4, 2, 0
+    }
+
+PATTERN MATCHING IN FOR:
+------------------------
+    let optionals: [Int?] = [1, nil, 3, nil, 5]
+    
+    // Only iterate non-nil values
+    for case let number? in optionals {
+        print(number)  // 1, 3, 5
+    }
+    
+    // Iterate tuples matching pattern
+    let points = [(0, 0), (1, 0), (0, 2), (3, 4)]
+    for case (0, let y) in points {
+        print("On y-axis at y = \(y)")
+    }
+
+================================================================================
+7. WHERE CLAUSES
+================================================================================
+
+Where clauses add conditions to various Swift constructs.
+
+IN SWITCH CASES:
+----------------
+    switch value {
+    case let x where x > 0:
+        print("Positive")
+    case let x where x < 0:
+        print("Negative")
+    default:
+        print("Zero")
+    }
+
+IN FOR LOOPS:
+-------------
+    let numbers = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+    
+    for number in numbers where number % 2 == 0 {
+        print(number)  // Only even numbers: 2, 4, 6, 8, 10
+    }
+
+IN GUARD:
+---------
+    guard let value = optional, value > 0 else {
+        return
+    }
+
+IN GENERICS:
+------------
+    func process<T: Collection>(_ items: T) where T.Element: Numeric {
+        // T must be a Collection of Numeric elements
+    }
+
+================================================================================
+8. REAL-WORLD iOS EXAMPLES
+================================================================================
+
+EXAMPLE 1: API RESPONSE HANDLING
+--------------------------------
+    func handleAPIResponse(_ response: APIResponse) {
+        switch response {
+        case .success(let data) where data.isEmpty:
+            showEmptyState()
+        case .success(let data):
+            display(data)
+        case .failure(let error as NetworkError):
+            showNetworkError(error)
+        case .failure(let error):
+            showGenericError(error)
+        }
+    }
+
+EXAMPLE 2: VIEW STATE MANAGEMENT
+--------------------------------
+    func updateUI(for state: ViewState) {
+        switch state {
+        case .loading:
+            showSpinner()
+        case .loaded(let items) where items.isEmpty:
+            showEmptyState()
+        case .loaded(let items):
+            showItems(items)
+        case .error(let message):
+            showError(message)
+        }
+    }
+
+EXAMPLE 3: FORM VALIDATION WITH GUARD
+-------------------------------------
+    func submitForm() {
+        guard let email = emailField.text, !email.isEmpty else {
+            showError("Email required")
+            return
+        }
+        
+        guard email.contains("@") else {
+            showError("Invalid email")
+            return
+        }
+        
+        guard let password = passwordField.text, password.count >= 8 else {
+            showError("Password too short")
+            return
+        }
+        
+        // All validation passed
+        performLogin(email: email, password: password)
+    }
+
+EXAMPLE 4: RESOURCE CLEANUP WITH DEFER
+--------------------------------------
+    func performDatabaseTransaction() throws {
+        let connection = openConnection()
+        defer { connection.close() }
+        
+        let transaction = connection.beginTransaction()
+        defer { transaction.rollbackIfNeeded() }
+        
+        try performOperations()
+        try transaction.commit()
+    }
+
+================================================================================
+9. COMMON MISTAKES & GOTCHAS
+================================================================================
+
+MISTAKE 1: Forgetting switch must be exhaustive
+-----------------------------------------------
+    let value: Int = 5
+    switch value {
+    case 1: print("One")
+    case 2: print("Two")
+    // ❌ Error: Switch must be exhaustive
+    }
+    
+    // Fix: Add default case
+    default: print("Other")
+
+MISTAKE 2: Guard without exit
+-----------------------------
+    guard let value = optional else {
+        print("Was nil")
+        // ❌ Error: 'guard' body must not fall through
+    }
+    
+    // Fix: Must exit (return, throw, break, continue)
+    guard let value = optional else {
+        return
+    }
+
+MISTAKE 3: Expecting fallthrough by default
+-------------------------------------------
+    switch value {
+    case 1:
+        print("One")
+    case 2:
+        print("Two")  // NOT reached when value is 1!
+    }
+    
+    // Use explicit fallthrough if needed
+
+MISTAKE 4: Defer executed in wrong order
+----------------------------------------
+    func example() {
+        defer { print("A") }
+        defer { print("B") }
+        defer { print("C") }
+    }
+    // Prints: C, B, A (LIFO order!)
+
+================================================================================
+10. INTERVIEW QUESTIONS & ANSWERS
+================================================================================
+
+Q1: What's the difference between guard and if let?
+---------------------------------------------------
+A: Both safely unwrap optionals, but:
+- guard: Unwrapped value available for REST of function; else must exit scope
+- if let: Unwrapped value only available INSIDE the if block
+
+Guard is preferred for validation at function start; if let for optional branching.
+
+Q2: Does Swift's switch fall through by default?
+------------------------------------------------
+A: No. Unlike C/Java, Swift's switch does NOT fall through. Each case
+exits the switch after execution. Use explicit `fallthrough` keyword if
+you need fall-through behavior.
+
+Q3: What is the defer statement and when is it used?
+----------------------------------------------------
+A: defer schedules code to execute when the current scope exits, regardless
+of how it exits. Common uses include closing files, releasing locks, hiding
+loading indicators, and cleanup code. Multiple defers execute in reverse
+order (LIFO).
+
+Q4: Can switch statements match on ranges and tuples?
+-----------------------------------------------------
+A: Yes! Swift's switch supports pattern matching on ranges (0..<10),
+tuples ((x, 0)), types (is String), enum cases with associated values,
+optionals, and more. You can also use where clauses for additional conditions.
+
+Q5: What's the purpose of labeled statements?
+---------------------------------------------
+A: Labels let you specify which loop to break or continue in nested loops.
+Without labels, break/continue only affect the innermost loop. With labels
+like `outer: for...`, you can `break outer` or `continue outer`.
+
+================================================================================
+11. QUICK REFERENCE CHEAT SHEET
+================================================================================
+
+SWITCH:
+    switch value {
+    case pattern1:
+        // code
+    case pattern2, pattern3:
+        // multiple patterns
+    case let x where condition:
+        // value binding with condition
+    default:
+        break
+    }
+
+GUARD:
+    guard condition else {
+        return // Must exit!
+    }
+    
+    guard let unwrapped = optional else {
+        return
+    }
+
+DEFER:
+    defer {
+        // Runs when scope exits
+    }
+
+LABELED LOOPS:
+    outer: for i in 1...10 {
+        for j in 1...10 {
+            break outer    // Exit outer loop
+            continue outer // Skip to next i
+        }
+    }
+
+FOR WITH WHERE:
+    for item in collection where condition {
+        // Only items matching condition
+    }
+
+PATTERN MATCHING IN FOR:
+    for case let item? in optionals { }
+    for case .someCase(let value) in enums { }
+
+================================================================================
+                              END OF THEORY
+================================================================================
+
